@@ -43,6 +43,11 @@ GWOSC_STRAIN_FILES  := H-H1_LOSC_4_V2-1126259446-32.hdf5 L-L1_LOSC_4_V2-11262594
 GWOSC_FIG1_FILES    := $(foreach d,H L,fig1-observed-$(d).txt fig1-waveform-$(d).txt fig1-residual-$(d).txt)
 GWOSC_STRAIN_SUMS   := $(GWOSC_DIR)/strain.md5
 GWOSC_FIG1_SUMS     := $(GWOSC_DIR)/fig1.sha256
+#   event:  GWTC-1 の PE 中央値と 90% 信用区間を含む event API の JSON (v3 固定)。
+#           発行元のハッシュが無いため、fig1 と同様に初回取得時の sha256 を固定している。
+GWOSC_EVENT_URL     := https://gwosc.org/eventapi/json/GWTC-1-confident/GW150914/v3/
+GWOSC_EVENT_JSON    := GW150914-v3.json
+GWOSC_EVENT_SUMS    := $(GWOSC_DIR)/event.sha256
 
 # 重いデータの実体を置く場所 (例: NAS)。未指定なら data/ 配下に直接書く。
 # 指定すると data-links が download/ や extracted/ を $(DATA_STORE) 配下への symlink にする。
@@ -159,15 +164,23 @@ fetch-gwosc: ## Phase 6 用 GWOSC GW150914 strain (H1/L1 4 kHz 32 s) と PRL Fig
 			curl -fsSL -o "$$dest" "$(GWOSC_BASE_URL)/$$f" || exit 1; \
 		fi; \
 	done
+	@if [ -f "$(GWOSC_DL_DIR)/$(GWOSC_EVENT_JSON)" ]; then \
+		echo "既に存在します: $(GWOSC_DL_DIR)/$(GWOSC_EVENT_JSON)"; \
+	else \
+		echo "取得中: $(GWOSC_EVENT_URL)"; \
+		curl -fsSL -o "$(GWOSC_DL_DIR)/$(GWOSC_EVENT_JSON)" "$(GWOSC_EVENT_URL)" || exit 1; \
+	fi
 	@$(MAKE) --no-print-directory verify-gwosc
 
 .PHONY: refetch-gwosc
 refetch-gwosc: ## GWOSC 取得物を削除して再取得
-	@rm -f $(addprefix $(GWOSC_DL_DIR)/,$(GWOSC_STRAIN_FILES) $(GWOSC_FIG1_FILES))
+	@rm -f $(addprefix $(GWOSC_DL_DIR)/,$(GWOSC_STRAIN_FILES) $(GWOSC_FIG1_FILES) $(GWOSC_EVENT_JSON))
 	@$(MAKE) --no-print-directory fetch-gwosc
 
 .PHONY: verify-gwosc
-verify-gwosc: ## 取得済み GWOSC データの md5 (strain) / sha256 (Fig.1) 検証
-	@test -f $(GWOSC_STRAIN_SUMS) || (echo "md5 sidecar が見つかりません: $(GWOSC_STRAIN_SUMS)" && exit 1)
-	@test -f $(GWOSC_FIG1_SUMS) || (echo "sha256 sidecar が見つかりません: $(GWOSC_FIG1_SUMS)" && exit 1)
-	@cd $(GWOSC_DL_DIR) && md5sum -c $(abspath $(GWOSC_STRAIN_SUMS)) && sha256sum -c $(abspath $(GWOSC_FIG1_SUMS))
+verify-gwosc: ## 取得済み GWOSC データの md5 (strain) / sha256 (Fig.1, event JSON) 検証
+	@for s in $(GWOSC_STRAIN_SUMS) $(GWOSC_FIG1_SUMS) $(GWOSC_EVENT_SUMS); do \
+		test -f $$s || { echo "checksum sidecar が見つかりません: $$s"; exit 1; }; \
+	done
+	@cd $(GWOSC_DL_DIR) && md5sum -c $(abspath $(GWOSC_STRAIN_SUMS)) && \
+		sha256sum -c $(abspath $(GWOSC_FIG1_SUMS)) $(abspath $(GWOSC_EVENT_SUMS))
