@@ -43,4 +43,9 @@ par/qc0-mclachlan/generated/
 data/GW150914_N28_zenodo/*.tar.xz
 data/GW150914_N28_zenodo/*.tar.bz2
 data/GW150914_N28_zenodo/*.zip
-data/GW150914_N28_zenodo/extracted/
+# download / extracted は DATA_STORE への symlink になりうるため末尾スラッシュを付けない
+data/GW150914_N28_zenodo/download
+data/GW150914_N28_zenodo/extracted
+
+# GWOSC GW150914 公開データ (CC BY 4.0, make fetch-gwosc で取得)
+data/gwosc/GW150914/download
