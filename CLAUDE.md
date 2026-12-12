@@ -770,10 +770,18 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
 - 📝 update: 更新・改善
 - 🗑️ remove: 削除
 
-**重要**: Claude Codeを使用してコミットする場合は、必ず以下の署名を含める：
+**重要**: AI の支援を受けた成果物には、AI の支援を受けたことだけを明記する。
+製品名やモデル名は書かない (すぐ変わるため)。2026-12-13 以降のコミットから適用し、
+それより前のコミットは書き換えない。
 
-```text
-🤖 Generated with [Claude Code](https://claude.ai/code)
+- コミット: メッセージ末尾に次の trailer を入れる
 
-Co-Authored-By: Claude <noreply@anthropic.com>
-```
+  ```text
+  Assisted-by: AI
+  ```
+
+- PR 本文: 末尾に次の 1 行を入れる
+
+  ```text
+  This PR was developed with AI assistance.
+  ```
