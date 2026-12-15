@@ -1,0 +1,79 @@
+{
+  "dataset": {
+    "name": "GW150914_16",
+    "version": "1.0.0",
+    "packaging_mtime_utc": "2026-12-15T10:12:05Z"
+  },
+  "simulation": {
+    "event": "GW150914",
+    "resolution_N": 16,
+    "official_resolution_N": 28,
+    "initial_separation_M": 10.0,
+    "mass_ratio_q": "36/29",
+    "chi1_z": 0.31,
+    "chi2_z": -0.46,
+    "mass_unit": "M = m1 + m2 (TwoPunctures target_M_plus + target_M_minus = 1)",
+    "final_time_M": 1700.013462,
+    "termination": "cctk_final_time",
+    "launches": 1,
+    "checkpoint_restarts": 0,
+    "start_utc": "2026-12-11T21:29:41Z",
+    "end_utc": "2026-12-15T10:12:05Z",
+    "wall_time_seconds": 304928.944,
+    "wall_time": "84h42m09s",
+    "wall_time_source": "bash time of the make target that ran cactus_sim (includes TwoPunctures initial data)",
+    "peak_container_memory_GiB": 29.71,
+    "peak_memory_source": "maximum of docker stats MEM USAGE, sampled about every 31 s (output/container-memory.log)"
+  },
+  "execution": {
+    "mpi_implementation": "MPICH 3.3.2",
+    "mpi_processes": 1,
+    "omp_threads": 16,
+    "cpu": "Intel(R) Core(TM) Ultra 9 285H, 16 cores, 1 thread per core",
+    "container": "Docker, cpuset 0-15, memory limit 80 GiB, shm 4 GiB"
+  },
+  "build": {
+    "einstein_toolkit_release": "ET_2025_05 (\"Martin D. Kruskal\")",
+    "einstein_toolkit_doi": "10.5281/zenodo.15520463",
+    "thornlist": "https://bitbucket.org/einsteintoolkit/manifest/raw/ET_2025_05/einsteintoolkit.th",
+    "getcomponents": "https://github.com/gridaphobe/CRL/blob/c6b878e1b688328bc5ef4568be3404832877ae92/GetComponents",
+    "base_image": "ubuntu:20.04",
+    "compilers": "gcc / g++ / gfortran 10.5.0 (Ubuntu 10.5.0-1ubuntu1~20.04)",
+    "docker_image_id": "sha256:3014b6f86ba1dc2627c9b335165b0be00d41e82f00a70c26faa65b5d9b342244",
+    "repository_commits": "thorn-commits.tsv (git HEAD of every repository GetComponents checked out)"
+  },
+  "parameter_file": {
+    "source": "https://bitbucket.org/einsteintoolkit/einsteinexamples/src/aef516562cb5bf0726b826614e2b152f02d8cffb/par/GW150914/GW150914.rpar",
+    "sha256": "b2340b0ef8ad5f87646fd18a9acf48bcbdac40a4276cdaac384e8b557f1b0e75",
+    "included": false,
+    "why_not_included": "The rpar carries a copyright notice but no licence grant, and the generated .par is derived from it.",
+    "placeholders": {
+      "@N@": "16",
+      "@SIMULATION_NAME@": "gw150914-n16-stage-c",
+      "@WALLTIME_HOURS@": "133.7"
+    },
+    "changes": [
+      {
+        "parameter": "Coordinates::sphere_inner_radius",
+        "rpar_value": "51.39692307692307",
+        "used_value": "85.66153846153846",
+        "effect": "physical grid layout",
+        "reason": "At N=16 the buffer zones of the refined Carpet levels reach the inter-patch boundary of the multipatch grid and Interpolate2 aborts. The inner Cartesian patch was enlarged to a target of 77.14 M and rounded up to the next multiple of the rpar grid step (4 x h0 = 8.566 M), which Coordinates requires."
+      },
+      {
+        "parameter": "IOScalar::outScalar_vars, IOScalar::outScalar_reductions",
+        "rpar_value": "SystemStatistics::process_memory_mb; minimum maximum average",
+        "used_value": "adds ML_ADMConstraints::ML_Ham and ML_ADMConstraints::ML_mom; adds norm2 norm_inf",
+        "effect": "output only",
+        "reason": "Hamiltonian and momentum constraint norms for self-consistency checks."
+      },
+      {
+        "parameter": "IO::checkpoint_dir, IO::recover_dir, IO::checkpoint_keep, IO::checkpoint_every, IO::checkpoint_every_walltime_hours",
+        "rpar_value": "../checkpoints; ../checkpoints; (default); (default); (default)",
+        "used_value": "../checkpoints/gw150914-n16-stage-c; same; 2; -1; 2.0",
+        "effect": "none on the evolution",
+        "reason": "Checkpoints every 2 h of wall time. The run was never restarted from a checkpoint."
+      }
+    ]
+  }
+}
