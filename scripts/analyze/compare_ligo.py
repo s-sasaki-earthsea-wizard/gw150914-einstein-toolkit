@@ -31,7 +31,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,6 +40,7 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 
 from . import _gwosc, _nr_strain, _simdir
+from ._revision import git_revision
 from .compare_stage_a import _sanitize_for_json
 from .compare_stage_b import (
     POST_MERGER_DELTA_M,
@@ -346,18 +346,6 @@ def detector_frame_total_mass(params: dict[str, dict[str, Any]]) -> float:
     """``M_det = (1 + z)(m1 + m2)`` (中央値から)."""
     m_total = params["mass_1_source"]["median"] + params["mass_2_source"]["median"]
     return (1.0 + params["redshift"]["median"]) * m_total
-
-
-def git_revision() -> str:
-    """図と JSON に書く版 (取れなければ ``unknown``)."""
-    try:
-        out = subprocess.run(
-            ["git", "describe", "--always", "--dirty"],
-            check=True, capture_output=True, text=True,
-        )
-        return out.stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return "unknown"
 
 
 def build_report(
