@@ -41,6 +41,16 @@ def _sim_color(label: str, i: int) -> str:
     return SIM_COLORS.get(label, FALLBACK_COLORS[i % len(FALLBACK_COLORS)])
 
 
+# N=16 と N=28 はフィット後ほぼ重なるので、N=16 を点線で上に描いて両方見えるようにする
+SIM_LINESTYLES = {"N=16": (":", 1.8, 4), "N=28 (Zenodo)": ("--", 1.2, 3)}
+
+
+def _sim_line(label: str, i: int) -> dict[str, Any]:
+    """重ね描き用の線の書式 (色・線種・太さ・描画順)."""
+    ls, lw, zorder = SIM_LINESTYLES.get(label, ("-.", 1.2, 3))
+    return {"color": _sim_color(label, i), "ls": ls, "lw": lw, "zorder": zorder}
+
+
 def _footer(fig: plt.Figure, report: dict[str, Any], extra: str = "") -> None:
     fig.text(0.01, 0.005, CREDIT + extra + f"Generated: {report['revision']}.",
              fontsize=6, ha="left", va="bottom", wrap=True)
@@ -90,7 +100,7 @@ def plot_whitened(report: dict[str, Any], arrays: dict[str, Any], path: Path) ->
         ax.plot(first["t"], first["data"], color=COLOR_DATA, lw=0.8, label=f"{det} data (whitened)")
         for i, (label, sim) in enumerate(arrays["sims"].items()):
             fit = sim["whitened"][det]
-            ax.plot(fit["t"], fit["model"], color=_sim_color(label, i), lw=1.2,
+            ax.plot(fit["t"], fit["model"], **_sim_line(label, i),
                     label=f"{label} fit ($R^2$={fit['r2']:.2f})")
         ax.set_xlim(-0.22, 0.07)
         ax.set_ylabel("whitened strain")
@@ -114,7 +124,7 @@ def plot_prl_fig1(report: dict[str, Any], arrays: dict[str, Any], path: Path) ->
         ax.plot(t_wf, y_wf * 1e21, color=COLOR_LIGO_NR, lw=1.4, label="LIGO NR (PRL Fig. 1)")
         for i, (label, sim) in enumerate(arrays["sims"].items()):
             fit = sim["prl_fig1"][det]
-            ax.plot(fit["t"], fit["model"] * 1e21, color=_sim_color(label, i), lw=1.0, ls="--",
+            ax.plot(fit["t"], fit["model"] * 1e21, **_sim_line(label, i),
                     label=f"{label} fit ($R^2$={fit['r2']:.2f})")
         ax.set_ylabel(r"strain [$10^{-21}$]")
         ax.legend(loc="upper left", fontsize=7)
