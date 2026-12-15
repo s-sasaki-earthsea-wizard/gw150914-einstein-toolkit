@@ -94,7 +94,7 @@
 | 5 | 3D 可視化（オプション） | [#5](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/5) | 未着手 |
 | 3c-5 | N=16 通し run (0 → 1700 M、1 回の起動) | - | ✅ 完了 (2026-12-15、84h42m, 1700.013 M, peak 29.71 GiB) |
 | 6 | LIGO 観測データ (GWOSC) との比較 | [#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27) | ✅ 完了 (2026-12-15、N=16 / N=28 とも χ_eff・χ_f が 90% 区間内、Fig.1 データへのフィット R² 0.75 / 0.72) |
-| - | N=16 データセットの Zenodo 公開 | [#29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29) | 🚧 作業中 (パッケージ作成済み、sandbox で予行) |
+| - | N=16 データセットの Zenodo 公開 | [#29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29) | ✅ 完了 (2026-12-16 JST に公開、[doi:10.5281/zenodo.25245718](https://doi.org/10.5281/zenodo.25245718)) |
 
 **Phase 3 の分割方針**: 公式 GW150914.rpar は N=28 前提の grid 設計で N<28
 では crash する（Issue #9）。grid 改変と本番実行を同時に debug すると切り分けが
@@ -825,6 +825,18 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
   (JSON はホームの絶対パスを含むので入れない)
 
 ## Zenodo 公開メモ (N=16 データセット, Issue #29)
+
+### 公開 (2026-12-15 16:15 UTC = 12-16 01:15 JST)
+
+- レコード 25245718、DOI `10.5281/zenodo.25245718` (version 1.0.0)。全 version を指す concept DOI は
+  `10.5281/zenodo.25245717`。`publication_date` は本番ドラフトを作った日の 2026-12-15 (Syota さん了承)
+- 公開したのは、タグ `dataset-n16-v1.0.0` (445673d) で作ってレビューしたパッケージ。tar.xz の sha256 は
+  `fc161679650545769c752d875a0891b7abe142b0e5ab588bc0add37b16eb69cc`。公開後にログインなしでダウンロードし、
+  `sha256sum -c SHA256SUMS` が通ること、tar.xz と README がレビューしたものとバイト単位で同じことを確認した
+- 本番ドラフトの作成中に README.md の PUT が HTTP 504 を返したが、サーバーには保存されていた
+  (`make zenodo-draft` の再実行で同じ md5 と確認)。504 でも再実行すれば足りる
+- main では `make zenodo-package-check` が止まる (レポートの版が HEAD でないため、設計どおり)。
+  再現の確認はタグの worktree で行う
 
 ### 構成
 

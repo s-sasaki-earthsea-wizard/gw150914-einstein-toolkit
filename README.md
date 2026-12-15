@@ -320,9 +320,11 @@ and four plots. `make ligo-figures` copies the plots and the table to
 
 ### Publishing the N=16 dataset on Zenodo
 
-The diagnostic output of the N=16 full run is prepared for Zenodo as a
+The diagnostic output of the N=16 full run is published on Zenodo as a
 low-resolution companion to the official N=28 record
-([Issue #29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29)).
+([Issue #29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29)):
+[doi:10.5281/zenodo.25245718](https://doi.org/10.5281/zenodo.25245718) (version 1.0.0, packaged at the tag [`dataset-n16-v1.0.0`](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/tree/dataset-n16-v1.0.0)).
+[doi:10.5281/zenodo.25245717](https://doi.org/10.5281/zenodo.25245717) always resolves to the latest version.
 The dataset card, the Zenodo metadata and the run facts live in
 [`zenodo/gw150914-n16-v1/`](zenodo/gw150914-n16-v1/).
 
@@ -390,7 +392,7 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id> ARCHIVE_SHA256
 | 4 | Orbit/waveform extraction + Zenodo N=28 comparison ([#4](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/4)) | ✅ Done (Stage A/B/C all overall_pass=True; ψ4 peak amplitude -1.79% / peak time -0.28 M) |
 | 5 | 3D visualisation (optional, [#5](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/5)) | Not started |
 | 6 | Comparison with LIGO observations ([#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27)) | ✅ Done (N=16 full run 0 → 1700 M in one launch, 84h42m; χ_eff and χ_f within LIGO's 90% intervals; fit R² 0.75 / 0.72 against the PRL Fig. 1 data, same as N=28) |
-| - | Zenodo dataset of the N=16 run ([#29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29)) | 🚧 In progress (package built; sandbox draft under review) |
+| - | Zenodo dataset of the N=16 run ([#29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29)) | ✅ Published (version 1.0.0, [doi:10.5281/zenodo.25245718](https://doi.org/10.5281/zenodo.25245718)) |
 
 ## References
 

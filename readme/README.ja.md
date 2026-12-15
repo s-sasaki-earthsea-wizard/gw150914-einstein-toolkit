@@ -305,8 +305,10 @@ make compare-ligo-host SIM_N16_LIGO_DIRS=<N=16 の run ディレクトリ>
 
 ### N=16 データセットの Zenodo 公開
 
-N=16 通し run の診断出力を、公式 N=28 レコードの低解像度版として Zenodo に出す準備
-([Issue #29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29))。
+N=16 通し run の診断出力を、公式 N=28 レコードの低解像度版として Zenodo で公開した
+([Issue #29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29)):
+[doi:10.5281/zenodo.25245718](https://doi.org/10.5281/zenodo.25245718) (version 1.0.0、タグ [`dataset-n16-v1.0.0`](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/tree/dataset-n16-v1.0.0) で作ったパッケージ)。
+[doi:10.5281/zenodo.25245717](https://doi.org/10.5281/zenodo.25245717) は常に最新の version を指す。
 データセットの説明 (英語)、Zenodo のメタデータ、run の記録は
 [`zenodo/gw150914-n16-v1/`](../zenodo/gw150914-n16-v1/) にある。
 
@@ -368,7 +370,7 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id> ARCHIVE_SHA256
 | 4 | 軌道・波形の抽出とプロット + Zenodo N=28 比較 ([#4](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/4)) | ✅ 完了 (Stage A/B/C 全 overall_pass=True、ψ4 peak amplitude -1.79% / peak time -0.28 M) |
 | 5 | 3D 可視化（オプション, [#5](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/5)) | 未着手 |
 | 6 | LIGO 観測データとの比較 ([#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27)) | ✅ 完了 (N=16 を 0 → 1700 M まで 1 回の起動で通し実行、84h42m。χ_eff・χ_f は LIGO の 90% 区間内、PRL Fig.1 データへのフィット R² 0.75 / 0.72 で N=28 と同じ) |
-| - | N=16 run のデータセットを Zenodo で公開 ([#29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29)) | 🚧 作業中 (パッケージ作成済み、sandbox のドラフトをレビュー中) |
+| - | N=16 run のデータセットを Zenodo で公開 ([#29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29)) | ✅ 公開済み (version 1.0.0、[doi:10.5281/zenodo.25245718](https://doi.org/10.5281/zenodo.25245718)) |
 
 ## 参考資料
 
