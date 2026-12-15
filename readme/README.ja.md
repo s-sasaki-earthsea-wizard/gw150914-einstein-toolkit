@@ -156,7 +156,7 @@ make run-qc0-smoke      # np=SIM_MPI_PROCS × OMP=SIM_OMP_THREADS で実行
 Issue #9 と CLAUDE.md の Phase 3b-ii メモ参照):
 
 ```bash
-# default: SIM_N16_INNER_RADIUS=77.14 (snap で 77.10 M に補正)
+# default: SIM_N16_INNER_RADIUS=77.14 (8.566 M の倍数に切り上げて 85.66 M)
 #          SIM_N16_MAXRLS=未設定 (rpar 原本の 9 を使用)
 make run-gw150914-n16-feasibility \
     SIM_MPI_PROCS=1 SIM_OMP_THREADS=16 SIM_ITLAST=16
@@ -364,13 +364,12 @@ make compare-ligo-host SIM_N16_LIGO_DIRS=<N=16 の run ディレクトリ>
 > (JSPS) in Japan; National Research Foundation (NRF) and Ministry
 > of Science and ICT (MSIT) in Korea; Academia Sinica (AS) and
 > National Science and Technology Council (NSTC) in Taiwan.
->
-> The LIGO Laboratory is supported by the National Science Foundation and
-> operated jointly by Caltech and MIT. Any opinions, findings and conclusions
-> or recommendations expressed in this material do not necessarily reflect the
-> views of the National Science Foundation.
 
-- **Zenodo N=28 reference** (Phase 4, 6): <https://doi.org/10.5281/zenodo.155394>
+- **Zenodo N=28 reference** (Phase 4, 6): B. Wardell, I. Hinder, E. Bentivegna,
+  "Simulation of GW150914 binary black hole merger using the Einstein Toolkit",
+  <https://doi.org/10.5281/zenodo.155394>、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
+  データのファイルは改変していない。比較の図 (Phase 4, 6) には、そのデータと、その ψ4 から計算した
+  strain を、本プロジェクトの run と並べて描いている。
 
 ## ライセンス
 

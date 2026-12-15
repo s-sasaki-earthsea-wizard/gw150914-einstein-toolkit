@@ -32,6 +32,10 @@ FALLBACK_COLORS = ("#CC79A7", "#E69F00", "#56B4E9")
 
 CREDIT = "Data: LIGO / Gravitational Wave Open Science Center (gwosc.org), CC BY 4.0. "
 FIG1_CREDIT = "Observed and LIGO NR curves: PRL 116, 061102 Fig. 1 data release (GWOSC). "
+# N=28 は公式 Zenodo レコード (CC BY 4.0)。図が単独で転載されても出典と加工の有無が残るよう図に書く
+N28_CREDIT = ("N=28 curves and values: derived by this repository's scripts from B. Wardell, I. Hinder, "
+              "E. Bentivegna, \"Simulation of GW150914 binary black hole merger using the Einstein Toolkit\", "
+              "Zenodo, doi:10.5281/zenodo.155394 (CC BY 4.0). ")
 # 中央値どうしの比しか無いパネルで、微小な差が誇張されないよう横軸の半幅に下限を付ける
 MIN_HALF_SPAN_FRAC = 0.05
 SAVE_KW = {"dpi": 150, "metadata": {"Software": None}}
@@ -52,7 +56,8 @@ def _sim_line(label: str, i: int) -> dict[str, Any]:
 
 
 def _footer(fig: plt.Figure, report: dict[str, Any], extra: str = "") -> None:
-    fig.text(0.01, 0.005, CREDIT + extra + f"Generated: {report['revision']}.",
+    n28 = N28_CREDIT if any(label.startswith("N=28") for label in report.get("sims", {})) else ""
+    fig.text(0.01, 0.005, CREDIT + extra + n28 + f"Generated: {report['revision']}.",
              fontsize=6, ha="left", va="bottom", wrap=True)
 
 
@@ -130,7 +135,7 @@ def plot_prl_fig1(report: dict[str, Any], arrays: dict[str, Any], path: Path) ->
         ax.legend(loc="upper left", fontsize=7)
         ax.grid(alpha=0.3)
     axes[-1].set_xlabel("time from GPS 1126259462 [s] (PRL Fig. 1 axis)")
-    fig.suptitle("35–350 Hz band-passed strain: PRL Fig. 1 data and this project's NR waveforms",
+    fig.suptitle("35–350 Hz band-passed strain: PRL Fig. 1 data and Einstein Toolkit NR waveforms",
                  fontsize=10)
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     _footer(fig, report, FIG1_CREDIT)

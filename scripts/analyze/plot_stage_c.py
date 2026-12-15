@@ -30,6 +30,23 @@ import numpy as np
 
 from . import _simdir
 
+# N=28 は公式 Zenodo レコード (CC BY 4.0) のデータ。図が単独で転載されても出典が残るよう図に書く
+N28_CREDIT = (
+    "N=28: B. Wardell, I. Hinder, E. Bentivegna, \"Simulation of GW150914 binary black hole merger "
+    "using the Einstein Toolkit\", Zenodo, doi:10.5281/zenodo.155394 (CC BY 4.0). "
+    "N=16: this project's run. "
+)
+# PNG に matplotlib の版を書かない (再実行でバイト単位に同じ図を得るため)
+SAVE_KW = {"dpi": 120, "metadata": {"Software": None}}
+
+
+def _save(fig, path: Path, revision: str) -> None:
+    """出典と版を下端に書いて保存する."""
+    fig.tight_layout(rect=(0, 0.035, 1, 1))
+    fig.text(0.01, 0.005, N28_CREDIT + f"Generated: {revision}.",
+             fontsize=6, ha="left", va="bottom", wrap=True)
+    fig.savefig(path, **SAVE_KW)
+
 
 def _puncture_xy(sim_dir: _simdir.SimDir) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """``(t, x1, y1, x2, y2)`` を puncturetracker から取得."""
@@ -69,8 +86,12 @@ def generate_plots(
     output_dir: Path | str,
     target_time_M: float = 1700.0,
     psi4_radius: float = 100.0,
+    revision: str = "unknown",
 ) -> None:
-    """Stage C 用 overlay plot を ``output_dir`` に出力."""
+    """Stage C 用 overlay plot を ``output_dir`` に出力.
+
+    各図の下端に、N=28 データの出典 (CC BY 4.0) と生成した版 ``revision`` を書く。
+    """
     import matplotlib
 
     matplotlib.use("Agg")
@@ -90,7 +111,7 @@ def generate_plots(
 
     fig, axes = plt.subplots(1, 2, figsize=(14, 6))
     for ax, sd, label, t_m in zip(
-        axes, (n28_dir, n16_dir), ("N=28 (Zenodo)", "N=16 (self-run)"),
+        axes, (n28_dir, n16_dir), ("N=28 (Zenodo)", "N=16 (this run)"),
         (t_merger_n28, t_merger_n16),
     ):
         t, x1, y1, x2, y2 = _puncture_xy(sd)
@@ -111,8 +132,7 @@ def generate_plots(
         ax.set_aspect("equal", adjustable="datalim")
         ax.grid(alpha=0.3)
         ax.legend(loc="upper right")
-    fig.tight_layout()
-    fig.savefig(output_dir / "orbit_trajectory.png", dpi=120)
+    _save(fig, output_dir / "orbit_trajectory.png", revision)
     plt.close(fig)
 
     # ------------------------------------------------------------------------
@@ -126,18 +146,17 @@ def generate_plots(
         ax.plot(t28[m28], d28[m28], label="N=28 (Zenodo)", color="C0", lw=1.5)
     if t16.size:
         m16 = t16 <= t_plot_max
-        ax.plot(t16[m16], d16[m16], label="N=16 (self-run)", color="C1", lw=1.2, ls="--")
+        ax.plot(t16[m16], d16[m16], label="N=16 (this run)", color="C1", lw=1.2, ls="--")
     if not np.isnan(t_merger_n28):
         ax.axvline(t_merger_n28, color="C0", ls=":", alpha=0.5, label=f"N=28 merger = {t_merger_n28:.1f} M")
     if not np.isnan(t_merger_n16):
         ax.axvline(t_merger_n16, color="C1", ls=":", alpha=0.5, label=f"N=16 merger = {t_merger_n16:.1f} M")
     ax.set_xlabel("cctk_time [M]")
     ax.set_ylabel("Orbital separation D [M]")
-    ax.set_title("Stage C: Orbital separation D(t) (full inspiral)")
+    ax.set_title("Orbital separation D(t) (full inspiral)")
     ax.legend()
     ax.grid(alpha=0.3)
-    fig.tight_layout()
-    fig.savefig(output_dir / "orbit_separation.png", dpi=120)
+    _save(fig, output_dir / "orbit_separation.png", revision)
     plt.close(fig)
 
     # ------------------------------------------------------------------------
@@ -148,7 +167,7 @@ def generate_plots(
     fig, ax = plt.subplots(figsize=(10, 5))
     for label, qlm, color, ls in (
         ("N=28 (Zenodo)", qlm28, "C0", "-"),
-        ("N=16 (self-run)", qlm16, "C1", "--"),
+        ("N=16 (this run)", qlm16, "C1", "--"),
     ):
         if qlm.size:
             t = qlm[:, _simdir.QLM_TIME_COL]
@@ -159,11 +178,10 @@ def generate_plots(
     ax.axhline(0.95, color="green", ls=":", alpha=0.5, label="official M_f=0.95")
     ax.set_xlabel("cctk_time [M]")
     ax.set_ylabel("Common horizon mass M_h [M]")
-    ax.set_title("Stage C: Common horizon mass (post-merger → ringdown)")
+    ax.set_title("Common horizon mass (post-merger → ringdown)")
     ax.legend()
     ax.grid(alpha=0.3)
-    fig.tight_layout()
-    fig.savefig(output_dir / "horizon_mass_common.png", dpi=120)
+    _save(fig, output_dir / "horizon_mass_common.png", revision)
     plt.close(fig)
 
     # ------------------------------------------------------------------------
@@ -172,7 +190,7 @@ def generate_plots(
     fig, ax = plt.subplots(figsize=(10, 5))
     for label, qlm, color, ls in (
         ("N=28 (Zenodo)", qlm28, "C0", "-"),
-        ("N=16 (self-run)", qlm16, "C1", "--"),
+        ("N=16 (this run)", qlm16, "C1", "--"),
     ):
         if qlm.size:
             t = qlm[:, _simdir.QLM_TIME_COL]
@@ -185,11 +203,10 @@ def generate_plots(
     ax.axhline(0.69, color="green", ls=":", alpha=0.5, label="official χ_f=0.69")
     ax.set_xlabel("cctk_time [M]")
     ax.set_ylabel("Common horizon χ = J/M²")
-    ax.set_title("Stage C: Common horizon dimensionless spin")
+    ax.set_title("Common horizon dimensionless spin")
     ax.legend()
     ax.grid(alpha=0.3)
-    fig.tight_layout()
-    fig.savefig(output_dir / "chi_common.png", dpi=120)
+    _save(fig, output_dir / "chi_common.png", revision)
     plt.close(fig)
 
     # ------------------------------------------------------------------------
@@ -204,14 +221,13 @@ def generate_plots(
         ax.plot(t28p[m28p], re28[m28p], label="N=28 (Zenodo)", color="C0", lw=1.0)
     if t16p.size:
         m16p = t16p <= t_plot_max
-        ax.plot(t16p[m16p], re16[m16p], label="N=16 (self-run)", color="C1", lw=0.8, ls="--")
+        ax.plot(t16p[m16p], re16[m16p], label="N=16 (this run)", color="C1", lw=0.8, ls="--")
     ax.set_xlabel("cctk_time [M]")
     ax.set_ylabel(f"Re ψ4_22 at r={psi4_radius} M")
-    ax.set_title(f"Stage C: Re ψ4_22 (r={psi4_radius} M, full inspiral + ringdown)")
+    ax.set_title(f"Re ψ4_22 (r={psi4_radius} M, full inspiral + ringdown)")
     ax.legend()
     ax.grid(alpha=0.3)
-    fig.tight_layout()
-    fig.savefig(output_dir / "psi4_22_re.png", dpi=120)
+    _save(fig, output_dir / "psi4_22_re.png", revision)
     plt.close(fig)
 
     # log y-axis: inspiral から peak、ringdown decay まで全帯域比較
@@ -224,16 +240,16 @@ def generate_plots(
     if t16p.size:
         m16p = t16p <= t_plot_max
         amp16 = np.maximum(np.hypot(re16[m16p], im16[m16p]), amp_floor)
-        ax.plot(t16p[m16p], amp16, label="N=16 (self-run)", color="C1", lw=0.8, ls="--")
+        ax.plot(t16p[m16p], amp16, label="N=16 (this run)", color="C1", lw=0.8, ls="--")
     ax.set_yscale("log")
-    ax.set_ylim(bottom=1e-7)
+    # N=28 の ringdown 後は 1e-8 台まで下がるので、それが見える下限にする
+    ax.set_ylim(bottom=1e-9)
     ax.set_xlabel("cctk_time [M]")
     ax.set_ylabel(f"|ψ4_22| at r={psi4_radius} M (log)")
-    ax.set_title(f"Stage C: |ψ4_22| (r={psi4_radius} M, log scale, full evolution)")
+    ax.set_title(f"|ψ4_22| (r={psi4_radius} M, log scale, full evolution)")
     ax.legend()
     ax.grid(alpha=0.3, which="both")
-    fig.tight_layout()
-    fig.savefig(output_dir / "psi4_22_amplitude.png", dpi=120)
+    _save(fig, output_dir / "psi4_22_amplitude.png", revision)
     plt.close(fig)
 
     # ------------------------------------------------------------------------
@@ -254,16 +270,15 @@ def generate_plots(
             x16 = t16p - t_merger_n16
             mask = (x16 >= x_min) & (x16 <= x_max)
             amp16 = np.maximum(np.hypot(re16[mask], im16[mask]), amp_floor)
-            ax.plot(x16[mask], amp16, label="N=16 (self-run)", color="C1", lw=1.0, ls="--")
+            ax.plot(x16[mask], amp16, label="N=16 (this run)", color="C1", lw=1.0, ls="--")
         ax.axvline(0.0, color="green", ls=":", alpha=0.7, label="merger (ah3 first detect)")
         ax.set_yscale("log")
         ax.set_xlabel("t − t_merger [M]")
         ax.set_ylabel(f"|ψ4_22| at r={psi4_radius} M (log)")
-        ax.set_title("Stage C: |ψ4_22| merger-aligned overlay (log scale)")
+        ax.set_title("|ψ4_22| merger-aligned overlay (log scale)")
         ax.legend()
         ax.grid(alpha=0.3, which="both")
-        fig.tight_layout()
-        fig.savefig(output_dir / "psi4_22_amplitude_aligned.png", dpi=120)
+        _save(fig, output_dir / "psi4_22_amplitude_aligned.png", revision)
         plt.close(fig)
 
         # 7b. orbital separation merger-aligned
@@ -275,15 +290,14 @@ def generate_plots(
         if t16.size:
             x16 = t16 - t_merger_n16
             mask = (x16 >= -800) & (x16 <= 50)
-            ax.plot(x16[mask], d16[mask], label="N=16 (self-run)", color="C1", lw=1.2, ls="--")
+            ax.plot(x16[mask], d16[mask], label="N=16 (this run)", color="C1", lw=1.2, ls="--")
         ax.axvline(0.0, color="green", ls=":", alpha=0.7, label="merger")
         ax.set_xlabel("t − t_merger [M]")
         ax.set_ylabel("Orbital separation D [M]")
-        ax.set_title("Stage C: Orbital separation merger-aligned overlay")
+        ax.set_title("Orbital separation merger-aligned overlay")
         ax.legend()
         ax.grid(alpha=0.3)
-        fig.tight_layout()
-        fig.savefig(output_dir / "orbit_separation_aligned.png", dpi=120)
+        _save(fig, output_dir / "orbit_separation_aligned.png", revision)
         plt.close(fig)
 
         # 7c. ringdown m_h, χ merger-aligned (拡張窓: 10 → 500 M)
@@ -297,7 +311,7 @@ def generate_plots(
         ax = axes[0]
         for label, qlm, t_merger, color, ls in (
             ("N=28 (Zenodo)", qlm28, t_merger_n28, "C0", "-"),
-            ("N=16 (self-run)", qlm16, t_merger_n16, "C1", "--"),
+            ("N=16 (this run)", qlm16, t_merger_n16, "C1", "--"),
         ):
             if qlm.size:
                 t = qlm[:, _simdir.QLM_TIME_COL]
@@ -310,7 +324,7 @@ def generate_plots(
         ax.axhline(0.95, color="green", ls=":", alpha=0.5, label="official M_f=0.95")
         ax.set_ylabel("Common horizon mass M_h [M]")
         ax.set_ylim(0.945, 0.96)
-        ax.set_title(f"Stage C: Extended ringdown (merger-aligned, t∈[{ringdown_t_min:.0f}, {ringdown_t_max:.0f}] M)")
+        ax.set_title(f"Extended ringdown (merger-aligned, t∈[{ringdown_t_min:.0f}, {ringdown_t_max:.0f}] M)")
         ax.legend(loc="center right")
         ax.grid(alpha=0.3)
 
@@ -318,7 +332,7 @@ def generate_plots(
         ax = axes[1]
         for label, qlm, t_merger, color, ls in (
             ("N=28 (Zenodo)", qlm28, t_merger_n28, "C0", "-"),
-            ("N=16 (self-run)", qlm16, t_merger_n16, "C1", "--"),
+            ("N=16 (this run)", qlm16, t_merger_n16, "C1", "--"),
         ):
             if qlm.size:
                 t = qlm[:, _simdir.QLM_TIME_COL]
@@ -337,6 +351,5 @@ def generate_plots(
         ax.legend(loc="center right")
         ax.grid(alpha=0.3)
 
-        fig.tight_layout()
-        fig.savefig(output_dir / "ringdown_aligned.png", dpi=120)
+        _save(fig, output_dir / "ringdown_aligned.png", revision)
         plt.close(fig)

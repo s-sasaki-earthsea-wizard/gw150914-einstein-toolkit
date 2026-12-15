@@ -14,7 +14,7 @@
 | 空間刻み h₀ | 1.224 M | 2.143 M | 1.75 |
 | 時間刻み dt_it | 0.00215 M | 0.00375 M | 1.75 |
 | Carpet level-1 buffer 厚 | ~6 M | ~10.7 M | 1.75 |
-| sphere_inner_radius | 51.40 M | 77.10 M | 1.50 |
+| sphere_inner_radius | 51.40 M | 85.66 M | 1.67 |
 
 **同じ initial data・同じ rpar 構造**で空間/時間刻みのみ 1.75 倍粗い。
 詳細は [Phase 3b-ii メモ (CLAUDE.md)] および

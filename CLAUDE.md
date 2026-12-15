@@ -338,9 +338,14 @@ Debian/Ubuntu で dash) では `Bad substitution` エラーで exit code が
 
 ### 採用構成
 
-- **`Coordinates::sphere_inner_radius = 77.10 M`** (rpar 計算値 51.40 M を 1.5 倍)
-  - rpar 自然 step `i × h0 = 8.566 M` の 9 倍。`snap_inner_radius()` 自動 snap
-  - 半整数倍制約 (`Coordinates/patchsystem.cc:177`) を満たすため必須
+- **`Coordinates::sphere_inner_radius = 85.66 M`** (rpar 計算値 51.40 M の 1.67 倍)
+  - 目標値 77.14 M (`SIM_N16_INNER_RADIUS` の default) を `snap_inner_radius()` で
+    rpar 自然 step `i × h0 = 8.566 M` の倍数に切り上げた値。77.14 / 8.566 = 9.005 なので 10 倍になる
+  - 半整数倍制約 (`Coordinates/patchsystem.cc:177`) を満たすため必須。ただし Coordinates が
+    求めるのは `h_cartesian / 2 = 1.07 M` の倍数で、8.566 M の倍数は rpar が自分の値に使う丸め方
+  - **以前の記述「77.10 M (= 9 倍)」は snap の計算違い** (2026-12-15 に訂正)。
+    通し run の par (`gw150914-n16-stage-c.par`) で 85.66153846153846 を確認した。
+    Phase 3b-ii 当時の par は残っていない (同じ default 77.14 を渡したはずだが未確認)
 - **`Carpet::max_refinement_levels = 9`** (rpar 原本通り。AMR 階層は犠牲にしない)
 - **`np = 1, OMP = 16`** (Phase 3b-i と同じ、GW150914 で OOM 回避)
 
@@ -366,7 +371,7 @@ ghost zones が物理単位で広がり、境界領域に侵入する**こと。
 box を縮小しても buffer 自体は h0 に固定されるため効果なし。
 **inner Cartesian patch を物理的に拡大**するのが本質的解決策。
 
-### 実測値 (np=1 × OMP=16, sphere_inner_radius=77.10)
+### 実測値 (np=1 × OMP=16, sphere_inner_radius=85.66)
 
 | 試行 | wall time | peak mem | 完走 |
 | --- | --- | --- | --- |
@@ -398,8 +403,8 @@ dt_it = 0.00375 M (N=28 の 0.00215 M の 1.75 倍 = 28/16)
    `i × h0` 単位 (rpar 自然 step) に ceil-snap して回避。
 2. **`Interpolate2/test.cc:77` の inter-patch 境界制約**:
    refinement level > 0 のグリッドが inter-patch 境界マーク (Sn>=0) を
-   持つ点を 1 つでも含むと abort。N=16 では sphere_inner_radius を
-   公式 51.40 M から 77.10 M 以上に拡大しないと必ず crash する。
+   持つ点を 1 つでも含むと abort。N=16 では公式の 51.40 M のままだと crash し、
+   85.66 M では通る。その間の値 (9 倍の 77.10 M など) は試していない。
 
 ### Phase 3c への申し送り (本番 run に向けて)
 
@@ -710,6 +715,10 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
    merger からの retarded time で揃えると ψ4 peak の到達タイミングはほぼ完全に
    一致する → 波形 morphology が解像度に依らないことの強い証拠。
 
+5. **ringdown 後の |ψ4₂₂| は減衰が止まる**: 1200–1700 M (r = 100 M) では両解像度とも
+   ある水準のまわりで揺れる。100 M 窓の中央値は N=16 で 3–5e-7、N=28 で 4–6e-8 (6–11 倍)。
+   全時間の |ψ4₂₂| 図は縦軸の下限を 1e-9 にしている (以前の 1e-7 では N=28 が切れていた)
+
 ## Phase 6 メモ (LIGO 観測データとの比較, Issue #27)
 
 ### 範囲
@@ -789,8 +798,12 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
 
 - N=16 の H1 − L1: Δt = +7.00 ms、Δφ = −2.88 rad (N=28 は +7.10 ms、−2.95 rad)
 - パラメータ: N=16 の χ_f = 0.693、χ_eff = −0.034 はいずれも 90% 区間内、M_f/M = 0.9518
-- 観測データへの当てはまりは N=16 と N=28 で区別できない。merger 時刻の +2.94% のずれは
-  時刻・位相のフィットに吸収され、検出器の雑音に比べて小さい
+- 観測データへの当てはまり (R²) は N=16 と N=28 で小数 2 桁まで同じ。各テンプレートは strain 振幅 |h| のピークを
+  時刻ゼロにしてからフィットする。ピークの遅延時間 (r = 500 M での t − r_*) は N=16 で 920.048 M、
+  N=28 で 895.405 M (差 24.6 M ≈ 8.8 ms)。共通ホライズンの初検出 (merger 時刻) は N=16 で 26.4 M 遅いが、
+  この時刻はフィットに使わない。フィットした時刻ずれの差は 0.5 ms (PRL Fig.1、H1)。データが 2 つの波形を区別できるかは調べていない
+  (2026-12-15 のレビューで訂正。以前は「フィットに吸収される」と書いていた)
+- 図には N=28 データの出典 (著者、DOI、CC BY 4.0) と生成元の commit SHA (12 桁) を入れている
 - 図とパラメータ表は `make ligo-figures` で `docs/figures/phase6/` にコピーして git 管理
   (JSON はホームの絶対パスを含むので入れない)
 

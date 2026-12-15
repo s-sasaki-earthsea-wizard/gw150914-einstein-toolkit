@@ -161,7 +161,7 @@ at `N=16` requires expanding `Coordinates::sphere_inner_radius` (see
 Issue #9 and the Phase 3b-ii notes in CLAUDE.md):
 
 ```bash
-# defaults: SIM_N16_INNER_RADIUS=77.14 (snapped to 77.10 M)
+# defaults: SIM_N16_INNER_RADIUS=77.14 (rounded up to 85.66 M = 10 x 8.566 M)
 #           SIM_N16_MAXRLS=unset (uses the rpar's original value of 9)
 make run-gw150914-n16-feasibility \
     SIM_MPI_PROCS=1 SIM_OMP_THREADS=16 SIM_ITLAST=16
@@ -381,13 +381,13 @@ and four plots. `make ligo-figures` copies the plots and the table to
 > (JSPS) in Japan; National Research Foundation (NRF) and Ministry
 > of Science and ICT (MSIT) in Korea; Academia Sinica (AS) and
 > National Science and Technology Council (NSTC) in Taiwan.
->
-> The LIGO Laboratory is supported by the National Science Foundation and
-> operated jointly by Caltech and MIT. Any opinions, findings and conclusions
-> or recommendations expressed in this material do not necessarily reflect the
-> views of the National Science Foundation.
 
-- **Zenodo N=28 reference** (Phase 4, 6): <https://doi.org/10.5281/zenodo.155394>
+- **Zenodo N=28 reference** (Phase 4, 6): B. Wardell, I. Hinder and
+  E. Bentivegna, "Simulation of GW150914 binary black hole merger using
+  the Einstein Toolkit", <https://doi.org/10.5281/zenodo.155394>,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  The data files are not modified. The comparison plots (Phase 4, 6) show them,
+  and the strain computed from their ψ4, next to this project's run.
 
 ## License
 
