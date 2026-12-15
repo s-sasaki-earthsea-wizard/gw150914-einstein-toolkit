@@ -332,6 +332,10 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id>   # DOI が発
   group や other が読めるパーミッションだと拒否する。スクリプトはトークンを表示しない
 - ドラフトの id は `dist/zenodo/state/` に残すので、`make zenodo-draft` をもう一度実行しても
   新しいドラフトは作らず、同じドラフトを更新する
+- どのコマンドも、アップロードの前に手元の `SHA256SUMS` が 2 ファイルと一致することと、
+  state ファイルが `ZENODO_ENV` のものであることを確かめる。`zenodo-status` と
+  `zenodo-publish` はドラフトのメタデータも `metadata.json` / `description.html` と比べる
+- アーカイブは、同じ Python と xz ライブラリで作り直せばバイト単位で一致する
 - メタデータは本リポジトリのタグ `dataset-n16-v1.0.0` にリンクする
 
 ## 進捗状況
@@ -351,7 +355,7 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id>   # DOI が発
 | 4 | 軌道・波形の抽出とプロット + Zenodo N=28 比較 ([#4](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/4)) | ✅ 完了 (Stage A/B/C 全 overall_pass=True、ψ4 peak amplitude -1.79% / peak time -0.28 M) |
 | 5 | 3D 可視化（オプション, [#5](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/5)) | 未着手 |
 | 6 | LIGO 観測データとの比較 ([#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27)) | ✅ 完了 (N=16 を 0 → 1700 M まで 1 回の起動で通し実行、84h42m。χ_eff・χ_f は LIGO の 90% 区間内、PRL Fig.1 データへのフィット R² 0.75 / 0.72 で N=28 と同じ) |
-| - | N=16 run のデータセットを Zenodo で公開 ([#29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29)) | 🚧 作業中 (パッケージ作成済み、sandbox にドラフト) |
+| - | N=16 run のデータセットを Zenodo で公開 ([#29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29)) | 🚧 作業中 (パッケージ作成済み、sandbox のドラフトをレビュー中) |
 
 ## 参考資料
 
@@ -398,11 +402,6 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id>   # DOI が発
 > (JSPS) in Japan; National Research Foundation (NRF) and Ministry
 > of Science and ICT (MSIT) in Korea; Academia Sinica (AS) and
 > National Science and Technology Council (NSTC) in Taiwan.
->
-> The LIGO Laboratory is supported by the National Science Foundation and
-> operated jointly by Caltech and MIT. Any opinions, findings and conclusions
-> or recommendations expressed in this material do not necessarily reflect the
-> views of the National Science Foundation.
 
 - **Zenodo N=28 reference** (Phase 4, 6): B. Wardell, I. Hinder, E. Bentivegna,
   "Simulation of GW150914 binary black hole merger using the Einstein Toolkit",

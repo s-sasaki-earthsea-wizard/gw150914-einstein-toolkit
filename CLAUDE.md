@@ -342,7 +342,8 @@ Debian/Ubuntu で dash) では `Bad substitution` エラーで exit code が
 - **`Coordinates::sphere_inner_radius = 85.66 M`** (rpar 計算値 51.40 M の 1.67 倍)
   - 目標値 77.14 M (`SIM_N16_INNER_RADIUS` の default) を `snap_inner_radius()` で
     rpar 自然 step `i × h0 = 8.566 M` の倍数に切り上げた値。77.14 / 8.566 = 9.005 なので 10 倍になる
-  - 半整数倍制約 (`Coordinates/patchsystem.cc:177`) を満たすため必須
+  - 半整数倍制約 (`Coordinates/patchsystem.cc:177`) を満たすため必須。ただし Coordinates が
+    求めるのは `h_cartesian / 2 = 1.07 M` の倍数で、8.566 M の倍数は rpar が自分の値に使う丸め方
   - **以前の記述「77.10 M (= 9 倍)」は snap の計算違い** (2026-12-15 に訂正)。
     通し run の par (`gw150914-n16-stage-c.par`) で 85.66153846153846 を確認した。
     Phase 3b-ii 当時の par は残っていない (同じ default 77.14 を渡したはずだが未確認)
@@ -822,24 +823,38 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
 ### 再現性の担保
 
 - tar.xz はバイト単位で再現できる (PAX、mtime は run 終了時刻で固定、uid/gid 0、
-  エントリ順をソート、xz preset 9 extreme、単一スレッド)。`make zenodo-package-check` で確認
+  エントリ順をソート、xz preset 9 extreme、単一スレッド)。`make zenodo-package-check` で確認。
+  一致するのは同じ Python と xz ライブラリで作り直したとき (PROVENANCE に Python の版を記録)
+- `make zenodo-reports` は出力先 (`reports/` の下に限る) を消してから作る。描画に失敗したとき
+  古い図が梱包されないように
+- レポート JSON の N=16 入力 (`n16_dir` / `sims.N=16`) が `--run-dir` を指していなければ止める
+- メモリログの最初と最後の標本が run の開始・終了から 5 分以上ずれていれば止める
 - 作業ツリーに未コミットの変更があるとき、レポートの revision が HEAD と違う・dirty・unknown
   のときは拒否する (`ALLOW_DIRTY=1` は予行専用)
 - `run-info.json` の終了時刻や peak メモリは stdout / メモリログと突き合わせ、合わなければ止める
 - JSON 中の run ディレクトリの絶対パスは `GW150914_16/output` に置き換え、それ以外の
-  絶対パスや `~` が残っていれば止める
+  絶対パスや `~` が (キーや文字列の途中も含めて) 残っていれば止める
+- stdout には hwloc が出す機種名・BIOS・カーネルの版とコンテナ ID が入っている (ユーザー名やホームのパスは無い)
 
 ### アップロードの手順と安全策
 
-- 既定は `ZENODO_ENV=sandbox`。sandbox は本番と別アカウント・別トークンで、DOI は 10.5072
+- 既定は `ZENODO_ENV=sandbox`。sandbox は本番と別アカウント・別トークン。sandbox の DOI は
+  登録されない (予約 DOI は `10.5281/zenodo.<id>` と表示されるが、ドラフト 661359 の DOI は doi.org で 404)。
+  **トークンは発行したサイト (sandbox.zenodo.org か zenodo.org) でしか通らない。** 取り違えると
+  無効なトークンと同じ 403 "Permission denied." になり、スコープ不足と区別できない
 - トークンは `~/.config/zenodo/sandbox-token` / `~/.config/zenodo/token` (chmod 600)。
   group / other が読めると拒否し、表示もしない
 - ドラフトの id は `dist/zenodo/state/<dataset>-<env>.json` に残し、再実行では同じドラフトを
   更新する。公開済みの deposition は再利用しない
+- どのコマンドも、手元の `SHA256SUMS` が tar.xz / README と一致すること、state の env が
+  `ZENODO_ENV` と同じことを確かめてから通信する
 - ファイルごとにサーバーが返す md5 をローカルと照合し、合わなければメタデータを書く前に止める
-- 公開は `make zenodo-publish CONFIRM=<deposition id>`。id が state と一致し、ファイルが
-  パッケージと一致するときだけ実行する。**本番の公開は DOI が発行され取り消せないので、
-  Syota さんの明示の承認を得てから**
+- メタデータを書いたあと、サーバーが保存した値を読み直して `metadata.json` / description と比べる。
+  Zenodo は related_identifiers に `scheme` を足すだけで、他は送った値のまま返す (2026-12-15 に確認)
+- トークンを付けて送るのは API と同じオリジンだけ (bucket の URL もサーバーの応答から来るため)
+- 公開は `make zenodo-publish CONFIRM=<deposition id>`。id が state と一致し、ドラフトが未公開で、
+  ファイルとメタデータが手元と一致するときだけ実行する。**本番の公開は DOI が発行され取り消せない
+  ので、Syota さんの明示の承認を得てから**
 - Zenodo では公開後もメタデータは編集できる。ファイルの差し替えは公開後 30 日以内のみで、
   それ以降は新しい version になる
 
@@ -847,8 +862,11 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
 
 - **sphere_inner_radius の実際の値は 85.66 M** (Phase 3b-ii メモ参照)。以前の記述 77.10 M は誤り
 - 公式 N=28 の output-0000 には ah3 (common horizon) と拘束条件の出力が無い
-- merger 後、ah1 / ah2 は common horizon に収束し ah3 と同じ値を出し続ける。
-  common horizon の探索は iteration 212515 (t ≈ 800 M) から
+- common horizon の探索は iteration 212515 (t ≈ 800 M) から。初検出 925.145 M では ah1 / ah2 は
+  まだ個々のホライズン (重心が ah3 から 0.44 / 0.59 M)。936.709 M 以降は共通の出力時刻すべてで
+  重心が 1.5e-6 M、既約質量が 1.4e-7 M 以内で ah3 と一致する (完全一致する行は無い)
+- ringdown 後 (1200–1700 M) の |ψ4₂₂| (r = 100 M) は両解像度とも減衰が止まる。100 M 窓の中央値は
+  N=16 で 3–5e-7、N=28 で 4–6e-8 (6–11 倍)。以前の図は縦軸の下限 1e-7 で N=28 が切れていた
 - merger から 1700 M までの common horizon 重心の移動は N=16 で 2.83 M、N=28 で 0.31 M。
   原因は調べていない (データセットの README の Known limitations に記載)
 

@@ -352,6 +352,11 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id>   # issues the
   The script never prints them.
 - The draft's id is kept in `dist/zenodo/state/`, so running
   `make zenodo-draft` again updates the same draft instead of creating a new one.
+- Before uploading, every command checks the local `SHA256SUMS` against the
+  two files, and that the state file belongs to `ZENODO_ENV`.
+  `zenodo-status` and `zenodo-publish` also compare the draft's metadata with
+  `metadata.json` and `description.html`.
+- The archive is byte-identical when rebuilt with the same Python and xz library.
 - The metadata links to the tag `dataset-n16-v1.0.0` of this repository.
 
 ## Project status
@@ -371,7 +376,7 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id>   # issues the
 | 4 | Orbit/waveform extraction + Zenodo N=28 comparison ([#4](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/4)) | ✅ Done (Stage A/B/C all overall_pass=True; ψ4 peak amplitude -1.79% / peak time -0.28 M) |
 | 5 | 3D visualisation (optional, [#5](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/5)) | Not started |
 | 6 | Comparison with LIGO observations ([#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27)) | ✅ Done (N=16 full run 0 → 1700 M in one launch, 84h42m; χ_eff and χ_f within LIGO's 90% intervals; fit R² 0.75 / 0.72 against the PRL Fig. 1 data, same as N=28) |
-| - | Zenodo dataset of the N=16 run ([#29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29)) | 🚧 In progress (package built; sandbox draft) |
+| - | Zenodo dataset of the N=16 run ([#29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29)) | 🚧 In progress (package built; sandbox draft under review) |
 
 ## References
 
@@ -420,11 +425,6 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id>   # issues the
 > (JSPS) in Japan; National Research Foundation (NRF) and Ministry
 > of Science and ICT (MSIT) in Korea; Academia Sinica (AS) and
 > National Science and Technology Council (NSTC) in Taiwan.
->
-> The LIGO Laboratory is supported by the National Science Foundation and
-> operated jointly by Caltech and MIT. Any opinions, findings and conclusions
-> or recommendations expressed in this material do not necessarily reflect the
-> views of the National Science Foundation.
 
 - **Zenodo N=28 reference** (Phase 4, 6): B. Wardell, I. Hinder and
   E. Bentivegna, "Simulation of GW150914 binary black hole merger using
