@@ -340,9 +340,9 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id> ARCHIVE_SHA256
   パッケージと比べる。サーバー側にだけあるメタデータのキー (Web の画面で足した contributors など)
   も食い違いとして扱う
 - `zenodo-publish` はレビューしたアーカイブの sha256 も要求し、未コミットの変更ありで作った
-  パッケージは拒否する
+  パッケージや、別のリビジョンのレポートを入れたパッケージは拒否する
 - `make zenodo-reports` は一時ディレクトリに作り、レポートがすべてそろったときだけ
-  `n28-comparison/` と `ligo-comparison/` を差し替える
+  `n28-comparison/` と `ligo-comparison/` を差し替える。差し替えの途中で失敗したら元の 2 つを戻す
 - アーカイブは、同じ Python と xz ライブラリで作り直せばバイト単位で一致する
 - メタデータは本リポジトリのタグ `dataset-n16-v1.0.0` にリンクする
 

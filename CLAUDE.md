@@ -795,8 +795,9 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
 
 - N=16 の H1 − L1: Δt = +7.00 ms、Δφ = −2.88 rad (N=28 は +7.10 ms、−2.95 rad)
 - パラメータ: N=16 の χ_f = 0.693、χ_eff = −0.034 はいずれも 90% 区間内、M_f/M = 0.9518
-- 観測データへの当てはまり (R²) は N=16 と N=28 で小数 2 桁まで同じ。テンプレートはそれぞれ自分の |h| ピークを
-  原点にしてからフィットするので、merger 時刻の +2.94% (26.4 M ≈ 9.4 ms) のずれはフィットの前に消えている。
+- 観測データへの当てはまり (R²) は N=16 と N=28 で小数 2 桁まで同じ。各テンプレートは strain 振幅のピークを
+  時刻ゼロにしてからフィットする。ピークの時刻は N=16 で 920.048 M、N=28 で 895.405 M (差 24.6 M ≈ 8.8 ms)。
+  共通地平面の初検出 (merger 時刻) は N=16 で 26.4 M 遅いが、この時刻はフィットに使わない。
   フィットした時刻ずれの差は 0.5 ms (PRL Fig.1、H1)。データが 2 つの波形を区別できるかは調べていない
   (2026-12-15 のレビューで訂正。以前は「フィットに吸収される」と書いていた)
 - 図とパラメータ表は `make ligo-figures` で `docs/figures/phase6/` にコピーして git 管理
@@ -828,13 +829,15 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
   エントリ順をソート、xz preset 9 extreme、単一スレッド)。`make zenodo-package-check` で確認。
   一致するのは同じ Python と xz ライブラリで作り直したとき (PROVENANCE に Python の版を記録)
 - `make zenodo-reports` は `reports/.zenodo-reports.XXXXXX` に作り、梱包するファイルがすべて
-  そろったときだけ `ZENODO_REPORT_DIR` の `n28-comparison/` と `ligo-comparison/` を差し替える。
+  そろったときだけ `ZENODO_REPORT_DIR` の `n28-comparison/` と `ligo-comparison/` を差し替える
+  (`build_package --swap-reports`)。差し替えの途中で失敗したら元の 2 つを戻す。
   描画に失敗しても古い図は梱包されず、`reports/full_run` など他のレポートは消さない
 - レポートと図に書く revision は 12 桁の commit SHA (`git describe` だと tag を打つたびに変わり、
   パッケージが再現しなくなる)。未コミットの変更があれば `-dirty`
-- レポート JSON の N=16 入力が `--run-dir` 1 つだけでなければ止める
-  (`n16_dir` は `["GW150914_16/output"]`、`sims.N=16` は `"GW150914_16/output"` になる)
-- メモリログの最初と最後の標本が run の開始・終了から 5 分以上ずれていれば止める
+- レポート JSON の N=16 入力は、置き換える前に `--run-dir` を指す絶対パス 1 つであることを確かめる
+  (置き換え後の `GW150914_16/output` は run に依らず同じなので、置き換え済みの JSON は拒否する)
+- メモリログの最初と最後の標本が run の開始・終了から 5 分以上ずれていれば止める。
+  標本の時刻が前の標本より後でなければ (順序が崩れていれば) 行番号付きで止める
 - 作業ツリーに未コミットの変更があるとき、レポートの revision が HEAD と違う・dirty・unknown
   のときは拒否する (`ALLOW_DIRTY=1` は予行専用)
 - `run-info.json` の終了時刻や peak メモリは stdout / メモリログと突き合わせ、合わなければ止める
@@ -863,7 +866,9 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
   PROVENANCE.json の packaging revision (パッケージを作った commit) のものと同じことを確かめる
 - トークンを付けて送るのは API と同じオリジンだけ (bucket の URL もサーバーの応答から来るため)
 - 公開は `make zenodo-publish CONFIRM=<deposition id> ARCHIVE_SHA256=<レビューした tar.xz の sha256>`。
-  id が state と一致し、sha256 が手元の tar.xz と一致し、パッケージが未コミットの変更なしで作られていて、
+  id が state と一致し、sha256 が手元の tar.xz と一致し、パッケージが未コミットの変更なしで作られ、
+  両レポートの revision がパッケージを作った commit と同じで (`ALLOW_DIRTY=1` の予行で古いレポートを
+  入れたものを拒否するため)、
   ドラフトが未公開で、ファイルとメタデータが手元と一致するときだけ実行する。sha256 は
   `make zenodo-status` が表示する。**本番の公開は DOI が発行され取り消せないので、
   Syota さんの明示の承認を得てから**

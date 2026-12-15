@@ -361,9 +361,10 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id> ARCHIVE_SHA256
   files and metadata with the package. Metadata keys set only on the server
   (for example contributors added in the web form) count as a mismatch.
 - `zenodo-publish` also needs the sha256 of the reviewed archive, and refuses
-  a package built with uncommitted changes.
+  a package built with uncommitted changes or with reports from another revision.
 - `make zenodo-reports` builds into a temporary directory and replaces only
-  `n28-comparison/` and `ligo-comparison/` once every report file is there.
+  `n28-comparison/` and `ligo-comparison/` once every report file is there;
+  if the replacement fails halfway, the old ones are put back.
 - The archive is byte-identical when rebuilt with the same Python and xz library.
 - The metadata links to the tag `dataset-n16-v1.0.0` of this repository.
 

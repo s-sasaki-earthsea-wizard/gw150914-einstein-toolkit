@@ -179,7 +179,7 @@ make fetch-zenodo-n28 extract-zenodo-n28 fetch-gwosc
 make zenodo-reports ZENODO_RUN_DIR="$HOME/gw150914-output/gw150914-n16-stage-c" ZENODO_REPORT_DIR=reports/n16-rerun
 ```
 
-`ZENODO_RUN_DIR` is the run's output directory (`$HOME/gw150914-output` unless `SIM_OUTPUT_DIR` was changed).
+Set `ZENODO_RUN_DIR` to the individual run directory under `SIM_OUTPUT_DIR`, such as `$HOME/gw150914-output/gw150914-n16-stage-c`.
 `zenodo-reports` writes into a temporary directory and, once every report file is there, replaces only `n28-comparison/` and `ligo-comparison/` in `ZENODO_REPORT_DIR`.
 
 `make zenodo-package` rebuilds this package; its defaults are this run's output directory and logs.
