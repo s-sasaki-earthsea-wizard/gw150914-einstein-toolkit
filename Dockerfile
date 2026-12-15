@@ -202,7 +202,19 @@ RUN git config --global user.name  "Einstein Toolkit Builder" && \
 # ============================================================
 # GetComponents で全 thorn (TwoPunctures, McLachlan, Carpet, AHFinderDirect 等)
 # をチェックアウト。--parallel で並列ダウンロード。
-RUN curl -kLO https://raw.githubusercontent.com/gridaphobe/CRL/${ET_RELEASE}/GetComponents && \
+#
+# GetComponents はこの後の全 thorn のチェックアウトを行うので、取得物を固定する (Issue #30)。
+#   - TLS 検証を有効にする。上流の手順 (ET のダウンロードページ、jupyter-et の
+#     build-cactus-tarball.sh) は curl -k だが、ここでは付けない
+#   - CRL の ET_2025_05 は branch で動きうるので、その head の commit SHA に固定する
+#   - sha256 を sidecar (docker/GetComponents.sha256) で照合する
+#     (Makefile や Dockerfile に直書きすると秘密検知ツールの誤検知に当たりやすいため)
+# CRL_COMMIT を変えたら sidecar も取り直す。
+ARG CRL_COMMIT=c6b878e1b688328bc5ef4568be3404832877ae92
+COPY --chown=etuser:etuser docker/GetComponents.sha256 ./
+RUN curl -fsSL -o GetComponents \
+        https://raw.githubusercontent.com/gridaphobe/CRL/${CRL_COMMIT}/GetComponents && \
+    sha256sum -c GetComponents.sha256 && \
     chmod +x GetComponents && \
     ./GetComponents --parallel \
         https://bitbucket.org/einsteintoolkit/manifest/raw/${ET_RELEASE}/einsteintoolkit.th

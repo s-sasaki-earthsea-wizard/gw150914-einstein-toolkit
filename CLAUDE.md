@@ -126,6 +126,17 @@ restart segment 構成。Stage A 比較は output-0000 = 0–246 M で完結。
 - **ベースイメージ**: `ubuntu:20.04`（公式 jupyter-et 準拠、Singularity 互換性のため）
 - **ETバージョン**: **Kruskal release = `ET_2025_05`**（リリース 2025-05-29）
 - **入手経路**: GetComponents (CRL) + thornlist 経由で公式 Bitbucket からチェックアウト
+- **GetComponents の取得** (Issue #30): TLS 検証を有効にし、取得物を固定する
+  - 上流の手順 (ET のダウンロードページ、jupyter-et の `build-cactus-tarball.sh`) は
+    `curl -k` だが、本 repo では付けない。GetComponents はこの後の全 thorn の
+    チェックアウトを行うので、ここが差し替えられるとビルド全体を信用できない
+  - CRL の `ET_2025_05` は tag ではなく branch なので、head の commit SHA
+    (`CRL_COMMIT`、Dockerfile の `ARG`) に固定する
+  - sha256 は `docker/GetComponents.sha256` (sidecar) で `sha256sum -c` する。
+    `CRL_COMMIT` を変えたら sidecar も取り直す
+  - 範囲外: 追加ライブラリの tarball (`wget`) と pip は TLS 検証つきだが sha256 は照合して
+    いない。thornlist と各 thorn は `ET_2025_05` の branch を追うので、ビルドした時期で
+    中身が変わりうる
 - **ビルドツール**: SimFactory の `sim setup-silent` + `sim build`
 
 ### MPI 実行戦略
