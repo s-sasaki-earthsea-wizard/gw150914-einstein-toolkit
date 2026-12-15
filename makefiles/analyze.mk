@@ -195,3 +195,7 @@ ligo-figures: ## compare-ligo-host の図 4 枚とパラメータ表を docs/fig
 	@test -d "$(LIGO_OUTPUT_DIR)/plots" || (echo "先に make compare-ligo-host を実行してください" && exit 1)
 	@mkdir -p $(LIGO_FIGURE_DIR)
 	cp $(LIGO_OUTPUT_DIR)/plots/*.png $(LIGO_OUTPUT_DIR)/parameters.md $(LIGO_FIGURE_DIR)/
+
+.PHONY: phase4-figures
+phase4-figures: ## docs の Phase 4 の図 9 枚 (描き直せない Stage A/B の図) に N=28 の出典の帯を足す (host、クリーンな作業ツリーで)
+	python3 -m scripts.analyze.stamp_credit
