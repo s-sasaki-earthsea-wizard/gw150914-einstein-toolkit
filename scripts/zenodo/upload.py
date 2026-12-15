@@ -6,9 +6,12 @@
 
     draft    ドラフトを作る (既にあれば使い回す)、ファイルとメタデータを上げ、
              サーバーが返す md5 と大きさを手元と照合する。公開はしない
-    status   ドラフトの状態とファイルの照合結果を表示する
-    publish  ``--confirm <deposition id>`` が一致したときだけ公開する。
-             公開すると DOI が発行され、取り消せない
+    status   ドラフトの状態と、ファイル・メタデータの照合結果を表示する
+    publish  ``--confirm <deposition id>`` が一致し、ファイルとメタデータが手元と
+             一致するときだけ公開する。公開すると DOI が発行され、取り消せない
+
+どのサブコマンドも、手元の ``SHA256SUMS`` が手元の 2 ファイルと一致することと、
+state ファイルが ``--env`` と同じ環境のものであることを先に確かめる。
 
 Zenodo の旧 deposit API (``/api/deposit/depositions``) と bucket API (大きいファイル用)
 を使う。トークンはファイルから読み、表示もログ出力もしない。
@@ -20,9 +23,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
+from urllib.parse import urlsplit
 
 API_BASE = {
     "sandbox": "https://sandbox.zenodo.org/api",
@@ -33,6 +38,8 @@ DEFAULT_TOKEN_FILE = {
     "production": "~/.config/zenodo/token",
 }
 PACKAGE_FILES = ("GW150914_16.tar.xz", "README.md", "SHA256SUMS")
+SUMMED_FILES = ("GW150914_16.tar.xz", "README.md")  # SHA256SUMS が覆うファイル
+USER_AGENT = "gw150914-zenodo-upload/1.0"
 TIMEOUT_S = 120
 UPLOAD_TIMEOUT_S = 3600
 
@@ -40,13 +47,30 @@ UPLOAD_TIMEOUT_S = 3600
 class ZenodoError(RuntimeError):
     """API がエラーを返した、または照合が合わない."""
 
+    def __init__(self, message: str, status: Optional[int] = None) -> None:
+        super().__init__(message)
+        self.status = status
 
-def md5_file(path: Path) -> str:
-    h = hashlib.md5()
+
+def _hash_file(path: Path, algo: str) -> str:
+    h = hashlib.new(algo)
     with path.open("rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def md5_file(path: Path) -> str:
+    return _hash_file(path, "md5")
+
+
+def sha256_file(path: Path) -> str:
+    return _hash_file(path, "sha256")
+
+
+def _origin(url: str) -> tuple:
+    u = urlsplit(url)
+    return (u.scheme, u.hostname, u.port)
 
 
 def read_token(path: Path) -> str:
@@ -85,14 +109,22 @@ class ZenodoClient:
             session = requests.Session()
         self.base = base.rstrip("/")
         self.s = session
-        self.s.headers.update({"Authorization": f"Bearer {token}"})
+        self.s.headers.update({"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT})
 
     def _req(self, method: str, url: str, expect: Sequence[int] = (200, 201, 202, 204), **kw: Any) -> Any:
+        # トークンを付けて送るのは API と同じオリジンだけ (bucket の URL もサーバーの応答から来る)
+        if _origin(url) != _origin(self.base):
+            raise ZenodoError(f"refusing to send the token to {url}: not on {self.base}")
         kw.setdefault("timeout", TIMEOUT_S)
-        r = self.s.request(method, url, **kw)
+        try:
+            r = self.s.request(method, url, **kw)
+        except ZenodoError:
+            raise
+        except Exception as e:  # requests の接続エラーやタイムアウト
+            raise ZenodoError(f"{method} {url}: {type(e).__name__}: {e}") from e
         if r.status_code not in expect:
             body = (r.text or "")[:800]
-            raise ZenodoError(f"{method} {url} -> HTTP {r.status_code}: {body}")
+            raise ZenodoError(f"{method} {url} -> HTTP {r.status_code}: {body}", status=r.status_code)
         if r.status_code == 204 or not r.content:
             return None
         return r.json()
@@ -132,12 +164,26 @@ def load_metadata(metadata_path: Path, description_path: Path) -> Dict[str, Any]
 
 
 def local_files(package_dir: Path) -> Dict[str, Path]:
+    """手元の 3 ファイルを返す。``SHA256SUMS`` が残り 2 ファイルと一致しなければ止める."""
     out = {}
     for name in PACKAGE_FILES:
         p = package_dir / name
         if not p.is_file():
             raise ZenodoError(f"missing package file: {p} (run make zenodo-package)")
         out[name] = p
+    listed: Dict[str, str] = {}
+    for line in out["SHA256SUMS"].read_text().splitlines():
+        if not line.strip():
+            continue
+        digest, sep, name = line.partition("  ")
+        if not sep or name in listed:
+            raise ZenodoError(f"{out['SHA256SUMS']}: unexpected line {line!r}")
+        listed[name] = digest
+    if sorted(listed) != sorted(SUMMED_FILES):
+        raise ZenodoError(f"{out['SHA256SUMS']} lists {sorted(listed)}, expected {list(SUMMED_FILES)}")
+    for name in SUMMED_FILES:
+        if listed[name] != sha256_file(out[name]):
+            raise ZenodoError(f"{name} does not match {out['SHA256SUMS']}; rerun make zenodo-package")
     return out
 
 
@@ -159,34 +205,78 @@ def compare_files(remote: List[Dict[str, Any]], local: Dict[str, Path]) -> List[
     return problems
 
 
-def load_state(state_path: Path) -> Dict[str, Any]:
-    return json.loads(state_path.read_text()) if state_path.is_file() else {}
+def _normalise(value: Any) -> Any:
+    """サーバーが書き換えうる表記をそろえる (空白、license の dict 表記)."""
+    if isinstance(value, str):
+        return " ".join(value.split())
+    if isinstance(value, dict) and set(value) == {"id"}:
+        return _normalise(value["id"])
+    return value
+
+
+def _contains(remote: Any, local: Any) -> bool:
+    """``local`` の値がすべて ``remote`` にあるか。dict はサーバーが足したキー (scheme など) を許す."""
+    remote, local = _normalise(remote), _normalise(local)
+    if isinstance(local, dict):
+        return isinstance(remote, dict) and all(k in remote and _contains(remote[k], v) for k, v in local.items())
+    if isinstance(local, list):
+        return (isinstance(remote, list) and len(remote) == len(local)
+                and all(_contains(r, x) for r, x in zip(remote, local)))
+    return remote == local
+
+
+def compare_metadata(remote: Dict[str, Any], local: Dict[str, Any]) -> List[str]:
+    """サーバー側のメタデータが手元の ``metadata.json`` + description と一致するか (空なら一致)."""
+    return [f"metadata {key}: on the server {json.dumps(remote.get(key), ensure_ascii=False)[:200]}"
+            for key, value in local.items() if not _contains(remote.get(key), value)]
+
+
+def load_state(state_path: Path, env: str) -> Dict[str, Any]:
+    """state を読む。別の環境 (sandbox / production) のものなら止める."""
+    if not state_path.is_file():
+        return {}
+    state = json.loads(state_path.read_text())
+    if state.get("env") != env:
+        raise ZenodoError(f"{state_path} belongs to {state.get('env')}, not {env}")
+    return state
 
 
 def save_state(state_path: Path, state: Dict[str, Any]) -> None:
+    """一時ファイルに書いてから置き換える (途中で失敗しても古い state が残る)."""
     state_path.parent.mkdir(parents=True, exist_ok=True)
-    state_path.write_text(json.dumps(state, indent=2) + "\n")
+    tmp = state_path.with_name(state_path.name + ".tmp")
+    tmp.write_text(json.dumps(state, indent=2) + "\n")
+    os.replace(tmp, state_path)
 
 
 def draft(client: ZenodoClient, env: str, state_path: Path, package_dir: Path,
           metadata: Dict[str, Any], log: Any = print) -> Dict[str, Any]:
     """ドラフトを作るか更新し、ファイルとメタデータを上げて照合する。公開はしない."""
     local = local_files(package_dir)
-    state = load_state(state_path)
-    if state and state.get("env") != env:
-        raise ZenodoError(f"{state_path} belongs to {state.get('env')}, not {env}")
+    state = load_state(state_path, env)
     dep = None
     if state.get("id"):
-        dep = client.get(state["id"])
+        try:
+            dep = client.get(state["id"])
+        except ZenodoError as e:
+            if e.status in (404, 410):
+                raise ZenodoError(f"draft {state['id']} recorded in {state_path} is gone from {env}; "
+                                  f"delete {state_path} to create a new draft") from e
+            raise
         if dep.get("submitted"):
             raise ZenodoError(f"deposition {state['id']} is already published; "
                               "a change needs a new version, which this script does not do")
         log(f"[zenodo] reusing draft {dep['id']}")
     else:
         dep = client.create()
-        state = {"env": env, "id": dep["id"]}
-        save_state(state_path, state)
         log(f"[zenodo] created draft {dep['id']}")
+        state = {"env": env, "id": dep["id"]}
+        try:
+            save_state(state_path, state)
+        except OSError as e:
+            raise ZenodoError(f"created draft {dep['id']} but could not record it in {state_path}: {e}. "
+                              f"Write {json.dumps(state)} there before rerunning, "
+                              "or the next run creates another draft") from e
     dep_id = dep["id"]
     bucket = dep["links"]["bucket"]
 
@@ -212,6 +302,9 @@ def draft(client: ZenodoClient, env: str, state_path: Path, package_dir: Path,
     if problems:
         raise ZenodoError("files on the server do not match: " + "; ".join(problems))
     dep = client.get(dep_id)
+    problems = compare_metadata(dep.get("metadata", {}), metadata)
+    if problems:
+        raise ZenodoError("metadata on the server does not match: " + "; ".join(problems))
     links = dep.get("links", {})
     state.update({"id": dep_id, "html": links.get("html") or links.get("latest_draft_html"),
                   "doi": dep.get("doi") or dep.get("metadata", {}).get("prereserve_doi", {}).get("doi"),
@@ -221,33 +314,45 @@ def draft(client: ZenodoClient, env: str, state_path: Path, package_dir: Path,
     return state
 
 
-def status(client: ZenodoClient, state_path: Path, package_dir: Path, log: Any = print) -> int:
-    state = load_state(state_path)
+def _check_draft(client: ZenodoClient, dep_id: int, package_dir: Path,
+                 metadata: Dict[str, Any]) -> tuple:
+    """``(deposition, 食い違いの一覧)``。ファイルとメタデータを手元と比べる."""
+    local = local_files(package_dir)
+    dep = client.get(dep_id)
+    problems = compare_files(client.files(dep_id), local)
+    problems += compare_metadata(dep.get("metadata", {}), metadata)
+    return dep, problems
+
+
+def status(client: ZenodoClient, env: str, state_path: Path, package_dir: Path,
+           metadata: Dict[str, Any], log: Any = print) -> int:
+    state = load_state(state_path, env)
     if not state.get("id"):
         log(f"[zenodo] no draft recorded in {state_path}")
         return 1
-    dep = client.get(state["id"])
+    dep, problems = _check_draft(client, state["id"], package_dir, metadata)
     log(f"[zenodo] deposition {dep['id']}: state={dep.get('state')} submitted={dep.get('submitted')}")
     log(f"[zenodo] title: {dep.get('metadata', {}).get('title')}")
-    problems = compare_files(client.files(dep["id"]), local_files(package_dir))
     for p in problems:
         log(f"[zenodo] MISMATCH {p}")
     if not problems:
-        log("[zenodo] files match the local package (name, size, md5)")
+        log("[zenodo] files (name, size, md5) and metadata match the local package")
     return 1 if problems else 0
 
 
-def publish(client: ZenodoClient, state_path: Path, package_dir: Path, confirm: Optional[int],
-            log: Any = print) -> Dict[str, Any]:
-    """``confirm`` が記録したドラフトの id と一致し、ファイルが一致するときだけ公開する."""
-    state = load_state(state_path)
+def publish(client: ZenodoClient, env: str, state_path: Path, package_dir: Path,
+            metadata: Dict[str, Any], confirm: Optional[int], log: Any = print) -> Dict[str, Any]:
+    """``confirm`` が記録したドラフトの id と一致し、ファイルとメタデータが一致するときだけ公開する."""
+    state = load_state(state_path, env)
     if not state.get("id"):
         raise ZenodoError(f"no draft recorded in {state_path}")
     if confirm != state["id"]:
         raise ZenodoError(f"refusing to publish: pass --confirm {state['id']} to publish deposition {state['id']}")
-    problems = compare_files(client.files(state["id"]), local_files(package_dir))
+    dep, problems = _check_draft(client, state["id"], package_dir, metadata)
+    if dep.get("submitted"):
+        raise ZenodoError(f"deposition {state['id']} is already published")
     if problems:
-        raise ZenodoError("refusing to publish, files differ: " + "; ".join(problems))
+        raise ZenodoError("refusing to publish, the draft differs from the local package: " + "; ".join(problems))
     dep = client.publish(state["id"])
     state.update({"published": True, "doi": dep.get("doi"), "record_html": dep.get("links", {}).get("record_html")
                   or dep.get("links", {}).get("html")})
@@ -263,27 +368,27 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     p.add_argument("--package-dir", type=Path, required=True)
     p.add_argument("--state", type=Path, required=True, help="JSON file that records the draft id")
     sub = p.add_subparsers(dest="cmd", required=True)
-    d = sub.add_parser("draft")
-    d.add_argument("--metadata", type=Path, required=True)
-    d.add_argument("--description", type=Path, required=True)
-    sub.add_parser("status")
-    pub = sub.add_parser("publish")
-    pub.add_argument("--confirm", type=int, default=None, help="the deposition id, to confirm")
+    for name in ("draft", "status", "publish"):
+        c = sub.add_parser(name)
+        c.add_argument("--metadata", type=Path, required=True)
+        c.add_argument("--description", type=Path, required=True)
+        if name == "publish":
+            c.add_argument("--confirm", type=int, default=None, help="the deposition id, to confirm")
     return p.parse_args(argv)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     try:
+        metadata = load_metadata(args.metadata, args.description)
         token = read_token(args.token_file or Path(DEFAULT_TOKEN_FILE[args.env]))
         client = ZenodoClient(API_BASE[args.env], token)
         if args.cmd == "draft":
-            draft(client, args.env, args.state, args.package_dir,
-                  load_metadata(args.metadata, args.description))
+            draft(client, args.env, args.state, args.package_dir, metadata)
             return 0
         if args.cmd == "status":
-            return status(client, args.state, args.package_dir)
-        publish(client, args.state, args.package_dir, args.confirm)
+            return status(client, args.env, args.state, args.package_dir, metadata)
+        publish(client, args.env, args.state, args.package_dir, metadata, args.confirm)
         return 0
     except ZenodoError as e:
         print(f"[zenodo] ERROR: {e}", file=sys.stderr)

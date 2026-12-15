@@ -31,9 +31,15 @@ ZENODO_PACKAGE_ARGS = \
 
 ZENODO_UPLOAD = python3 -m scripts.zenodo.upload --env $(ZENODO_ENV) \
 	--package-dir "$(ZENODO_DIST_DIR)" --state "$(ZENODO_STATE)"
+ZENODO_METADATA_ARGS = --metadata "$(ZENODO_DATASET_DIR)/metadata.json" \
+	--description "$(ZENODO_DATASET_DIR)/description.html"
 
 .PHONY: zenodo-reports
-zenodo-reports: ## Zenodo 用: N=28 比較と LIGO 比較を通し run で作り直す (host)
+zenodo-reports: ## Zenodo 用: N=28 比較と LIGO 比較を通し run で作り直す (host、出力先を空にしてから)
+	@# 前の実行の図が残っていると、描画に失敗しても古い図が梱包されうるので消してから作る
+	@case "$(ZENODO_REPORT_DIR)" in reports/?*) ;; *) echo "ZENODO_REPORT_DIR は reports/ の下を指定してください: $(ZENODO_REPORT_DIR)"; exit 1;; esac
+	@case "$(ZENODO_REPORT_DIR)" in *..*) echo "ZENODO_REPORT_DIR に .. は使えません: $(ZENODO_REPORT_DIR)"; exit 1;; esac
+	rm -rf "$(ZENODO_REPORT_DIR)"
 	$(MAKE) --no-print-directory compare-stage-c-host \
 	  SIM_N16_FULL_DIRS="$(ZENODO_RUN_DIR)" STAGE_C_OUTPUT_DIR="$(ZENODO_REPORT_DIR)/n28-comparison"
 	$(MAKE) --no-print-directory compare-ligo-host \
@@ -56,15 +62,13 @@ zenodo-package-check: ## パッケージを一時ディレクトリに作り直�
 
 .PHONY: zenodo-draft
 zenodo-draft: ## ZENODO_ENV (既定 sandbox) にドラフトを作る・更新する (公開はしない)
-	$(ZENODO_UPLOAD) draft \
-	  --metadata "$(ZENODO_DATASET_DIR)/metadata.json" \
-	  --description "$(ZENODO_DATASET_DIR)/description.html"
+	$(ZENODO_UPLOAD) draft $(ZENODO_METADATA_ARGS)
 
 .PHONY: zenodo-status
-zenodo-status: ## ZENODO_ENV のドラフトの状態と、ファイルの照合結果を表示
-	$(ZENODO_UPLOAD) status
+zenodo-status: ## ZENODO_ENV のドラフトの状態と、ファイル・メタデータの照合結果を表示
+	$(ZENODO_UPLOAD) status $(ZENODO_METADATA_ARGS)
 
 .PHONY: zenodo-publish
-zenodo-publish: ## ドラフトを公開する (CONFIRM=<deposition id> が必要、DOI は取り消せない)
+zenodo-publish: ## ドラフトを公開する (CONFIRM=<deposition id>、ファイルとメタデータが手元と一致するときだけ。DOI は取り消せない)
 	@test -n "$(CONFIRM)" || (echo "CONFIRM=<deposition id> を指定してください (make zenodo-status で確認)" && exit 1)
-	$(ZENODO_UPLOAD) publish --confirm "$(CONFIRM)"
+	$(ZENODO_UPLOAD) publish $(ZENODO_METADATA_ARGS) --confirm "$(CONFIRM)"

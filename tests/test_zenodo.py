@@ -3,11 +3,12 @@
 """Zenodo パッケージ作成とアップロードのテスト (Issue #29).
 
 スコープ:
-    1. 同じ入力から 2 回作ったパッケージがバイト単位で同じ
-    2. 入れてはいけないファイル (.par, formaline-jar, cactus-source, 2D slice) が入らない
-    3. レポート JSON の絶対パスの置き換えと、未知の絶対パスの拒否
-    4. dirty な revision のレポートや、run-info.json と合わないログを拒否する
-    5. アップロード: ドラフトの使い回し、md5 の照合、publish の確認 (偽の API で)
+    1. 同じ入力から 2 回作ったパッケージがバイト単位で同じ。中身の一覧、権限、所有者が決まっている
+    2. 入れてはいけないファイル (.par, formaline-jar, cactus-source, checkpoint, 2D/3D slice) が入らない
+    3. レポート JSON の絶対パスの置き換えと、未知の絶対パスや別の run を指す入力の拒否
+    4. dirty / 古い revision のレポートや、run-info.json と合わないログを拒否する
+    5. アップロード: ドラフトの使い回し、md5 とメタデータの照合、環境の取り違えの拒否、
+       publish の確認 (偽の API で)
 """
 
 from __future__ import annotations
@@ -27,6 +28,38 @@ from scripts.zenodo import upload as up
 pytestmark = pytest.mark.smoke
 
 HEAD = "0123456789abcdef0123456789abcdef01234567"
+FORMALINE = ('Cactus_version="4.18.0"\nbuild_id="b1"\ncompile_date="Dec 11 2026"\n'
+             'compile_time="12:00:00"\nstart_time="21:29:41"\nparameter_file="SECRET PAR"\n')
+
+# 配布の契約: アーカイブに入るファイルの一覧 (build_package の定数から独立に書く)
+EXPECTED_FILES = sorted([
+    "GW150914_16/PROVENANCE.json",
+    "GW150914_16/README.md",
+    "GW150914_16/SHA256SUMS",
+    "GW150914_16/output/BH_diagnostics.ah1.gp",
+    "GW150914_16/output/BH_diagnostics.ah2.gp",
+    "GW150914_16/output/BH_diagnostics.ah3.gp",
+    "GW150914_16/output/GW150914_16.out",
+    "GW150914_16/output/TwoPunctures.bbh",
+    "GW150914_16/output/carpet-grid.asc",
+    "GW150914_16/output/carpet-timing..asc",
+    "GW150914_16/output/container-memory.log",
+    *(f"GW150914_16/output/ml_admconstraints-ml_{v}.{r}.asc"
+      for v in ("ham", "mom") for r in ("average", "maximum", "minimum", "norm2", "norm_inf")),
+    "GW150914_16/output/mp_psi4.h5",
+    "GW150914_16/output/puncturetracker-pt_loc..asc",
+    "GW150914_16/output/quasilocalmeasures-qlm_scalars..asc",
+    *(f"GW150914_16/output/systemstatistics-process_memory_mb.{r}.asc"
+      for r in ("average", "maximum", "minimum", "norm2", "norm_inf")),
+    "GW150914_16/reports/ligo-comparison/ligo_comparison.json",
+    *(f"GW150914_16/reports/ligo-comparison/plots/{n}.png"
+      for n in ("nr_strain", "parameters", "prl_fig1_style", "whitened_strain")),
+    "GW150914_16/reports/n28-comparison/pass_fail.json",
+    *(f"GW150914_16/reports/n28-comparison/plots/{n}.png"
+      for n in ("chi_common", "horizon_mass_common", "orbit_separation", "orbit_separation_aligned",
+                "orbit_trajectory", "psi4_22_amplitude", "psi4_22_amplitude_aligned", "psi4_22_re",
+                "ringdown_aligned")),
+])
 
 
 def _write(path: Path, data: str) -> Path:
@@ -41,7 +74,7 @@ def inputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> bp.Inputs:
     for name in bp.OUTPUT_FILES:
         _write(run / name, f"# {name}\n1 2 3\n")
     # 入れてはいけないもの
-    _write(run / "formaline-jar.txt", 'Cactus_version="4.18.0"\nbuild_id="b1"\nparameter_file="SECRET PAR"\n')
+    _write(run / "formaline-jar.txt", FORMALINE)
     _write(run / "gw150914-n16-stage-c.par", "SECRET PAR\n")
     _write(run / "cactus-source" / "Cactus-source-X.tar.gz", "x")
     _write(run / "alpha.0.xy.h5", "slice")
@@ -50,7 +83,8 @@ def inputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> bp.Inputs:
                     "Cactus\nINFO (Carpet): Terminating due to cctk_final_time at t = 1700.013462\n\nDone.\n")
     memory = _write(tmp_path / "logs" / "mem.log",
                     "# timestamp_epoch  mem_usage  /  mem_limit  mem_percent\n"
-                    "100 125.6MiB / 80GiB 0.15%\n131 29.71GiB / 80GiB 37%\n162 27GiB / 80GiB 33%\n")
+                    "1797024580 125.6MiB / 80GiB 0.15%\n1797024611 29.71GiB / 80GiB 37%\n"
+                    "1797329493 27GiB / 80GiB 33%\n")
 
     n28 = tmp_path / "reports" / "n28"
     _write(n28 / "pass_fail.json", json.dumps({"revision": "abc1234", "n16_dir": [str(run)],
@@ -67,7 +101,8 @@ def inputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> bp.Inputs:
     _write(ds / "thorn-commits.tsv", "repository\tcommit\torigin\nCarpet\t" + "a" * 40 + "\thttps://x\n")
     _write(ds / "run-info.json", json.dumps({
         "dataset": {"name": "GW150914_16", "version": "1.0.0", "packaging_mtime_utc": "2026-12-15T10:12:05Z"},
-        "simulation": {"final_time_M": 1700.013462, "peak_container_memory_GiB": 29.71},
+        "simulation": {"final_time_M": 1700.013462, "peak_container_memory_GiB": 29.71,
+                       "start_utc": "2026-12-11T21:29:41Z", "end_utc": "2026-12-15T10:12:05Z"},
         "execution": {}, "build": {}, "parameter_file": {"included": False},
     }))
 
@@ -88,6 +123,10 @@ def _member(archive: bytes, name: str) -> bytes:
         return f.read()
 
 
+def _archive(out: Path) -> bytes:
+    return (out / "GW150914_16.tar.xz").read_bytes()
+
+
 def test_package_is_byte_identical_when_rebuilt(inputs: bp.Inputs, tmp_path: Path) -> None:
     a = bp.build(inputs, tmp_path / "out1")
     b = bp.build(inputs, tmp_path / "out2")
@@ -96,40 +135,48 @@ def test_package_is_byte_identical_when_rebuilt(inputs: bp.Inputs, tmp_path: Pat
         assert (tmp_path / "out1" / name).read_bytes() == (tmp_path / "out2" / name).read_bytes()
 
 
-def test_package_layout_and_exclusions(inputs: bp.Inputs, tmp_path: Path) -> None:
+def test_archive_holds_exactly_the_expected_files(inputs: bp.Inputs, tmp_path: Path) -> None:
     bp.build(inputs, tmp_path / "out")
-    archive = (tmp_path / "out" / "GW150914_16.tar.xz").read_bytes()
-    names = _names(archive)
-    assert names == sorted(names)
-    files = {n for n in names if "." in n.rsplit("/", 1)[-1]}
-    assert f"GW150914_16/{bp.STDOUT_ARCNAME}" in files
-    assert "GW150914_16/output/mp_psi4.h5" in files
-    assert "GW150914_16/PROVENANCE.json" in files
-    for bad in ("formaline", ".par", "cactus-source", ".xy.h5"):
-        assert not [n for n in names if bad in n], bad
-    blob = b"".join(_member(archive, n.split("/", 1)[1]) for n in sorted(files))
-    assert b"SECRET PAR" not in blob
-    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:xz") as tar:
-        for info in tar.getmembers():
-            assert (info.uid, info.gid, info.uname, info.gname) == (0, 0, "", "")
-            assert info.mtime == 1797329525  # 2026-12-15T10:12:05Z
+    with tarfile.open(fileobj=io.BytesIO(_archive(tmp_path / "out")), mode="r:xz") as tar:
+        infos = tar.getmembers()
+    assert [i.name for i in infos] == sorted(i.name for i in infos)
+    assert sorted(i.name for i in infos if i.isfile()) == EXPECTED_FILES
+    assert sorted(i.name for i in infos if i.isdir()) == [
+        "GW150914_16", "GW150914_16/output", "GW150914_16/reports",
+        "GW150914_16/reports/ligo-comparison", "GW150914_16/reports/ligo-comparison/plots",
+        "GW150914_16/reports/n28-comparison", "GW150914_16/reports/n28-comparison/plots"]
+    for info in infos:
+        assert (info.uid, info.gid, info.uname, info.gname) == (0, 0, "", "")
+        assert info.mtime == 1797329525  # 2026-12-15T10:12:05Z
+        assert info.mode == (0o755 if info.isdir() else 0o644)
+
+
+def test_excluded_inputs_do_not_leak(inputs: bp.Inputs, tmp_path: Path) -> None:
+    bp.build(inputs, tmp_path / "out")
+    archive = _archive(tmp_path / "out")
+    blob = b"".join(_member(archive, n.split("/", 1)[1]) for n in EXPECTED_FILES)
+    assert b"SECRET PAR" not in blob and b"slice" not in blob
 
 
 def test_inner_and_outer_checksums(inputs: bp.Inputs, tmp_path: Path) -> None:
-    bp.build(inputs, tmp_path / "out")
-    archive = (tmp_path / "out" / "GW150914_16.tar.xz").read_bytes()
+    out = tmp_path / "out"
+    bp.build(inputs, out)
+    archive = _archive(out)
     sums = _member(archive, "SHA256SUMS").decode().splitlines()
-    assert len(sums) == len(bp.OUTPUT_FILES) + 2 + len(bp.N28_REPORT_FILES) + len(bp.LIGO_REPORT_FILES) + 2
+    assert sorted(line.split("  ")[1] for line in sums) == sorted(
+        n.split("/", 1)[1] for n in EXPECTED_FILES if not n.endswith("/SHA256SUMS"))
     for line in sums:
         digest, name = line.split("  ")
         assert hashlib.sha256(_member(archive, name)).hexdigest() == digest
-    outer = (tmp_path / "out" / "SHA256SUMS").read_text()
-    assert f"{hashlib.sha256(archive).hexdigest()}  GW150914_16.tar.xz\n" in outer
+    outer = dict(reversed(line.split("  ")) for line in (out / "SHA256SUMS").read_text().splitlines())
+    assert outer == {"GW150914_16.tar.xz": hashlib.sha256(archive).hexdigest(),
+                     "README.md": hashlib.sha256((out / "README.md").read_bytes()).hexdigest()}
+    assert (out / "README.md").read_bytes() == _member(archive, "README.md") == b"# readme\n"
 
 
 def test_report_paths_are_rewritten(inputs: bp.Inputs, tmp_path: Path) -> None:
     bp.build(inputs, tmp_path / "out")
-    archive = (tmp_path / "out" / "GW150914_16.tar.xz").read_bytes()
+    archive = _archive(tmp_path / "out")
     n28 = json.loads(_member(archive, "reports/n28-comparison/pass_fail.json"))
     ligo = json.loads(_member(archive, "reports/ligo-comparison/ligo_comparison.json"))
     assert n28["n16_dir"] == ["GW150914_16/output"]
@@ -137,24 +184,52 @@ def test_report_paths_are_rewritten(inputs: bp.Inputs, tmp_path: Path) -> None:
     assert ligo["sims"]["N=16"] == "GW150914_16/output"
     prov = json.loads(_member(archive, "PROVENANCE.json"))
     assert len(prov["packaging"]["report_path_rewrites"]) == 2
-    assert prov["cactus_formaline"] == {"Cactus_version": "4.18.0", "build_id": "b1"}
-    assert prov["checked_against_files"]["memory_log"]["peak_GiB"] == 29.71
+    assert prov["cactus_formaline"] == {"Cactus_version": "4.18.0", "build_id": "b1", "compile_date": "Dec 11 2026",
+                                        "compile_time": "12:00:00", "start_time": "21:29:41"}
+    mem = prov["checked_against_files"]["memory_log"]
+    assert (mem["peak_GiB"], mem["samples"]) == (29.71, 3)
+    assert (mem["first_sample_utc"], mem["last_sample_utc"]) == ("2026-12-11T21:29:40Z", "2026-12-15T10:11:33Z")
 
 
-def test_unknown_absolute_path_is_rejected() -> None:
+@pytest.mark.parametrize("obj", [{"a": ["/home/someone/data"]}, {"a": "~/data"}, {"a": "see /home/someone/x"},
+                                 {"/home/someone/x": 1}, {"a": {"b": "/mnt/nas/x"}}])
+def test_unknown_absolute_path_is_rejected(obj: Dict[str, Any]) -> None:
     with pytest.raises(bp.PackageError, match="absolute path"):
-        bp.rewrite_paths({"a": ["/home/someone/data"]}, {"/run": "x"})
-    out, applied = bp.rewrite_paths({"a": "/run/", "b": "rel/path"}, {"/run": "x"})
-    assert out == {"a": "x", "b": "rel/path"} and applied == [{"field": ".a", "to": "x"}]
+        bp.rewrite_paths(obj, {"/run": "x"})
 
 
-def test_dirty_or_stale_reports_are_rejected(inputs: bp.Inputs, tmp_path: Path) -> None:
-    report = inputs.n28_report_dir / "pass_fail.json"
-    for rev in ("abc1234-dirty", "unknown", "fffffff"):
-        report.write_text(json.dumps({"revision": rev, "n16_dir": []}))
-        with pytest.raises(bp.PackageError):
-            bp.build(inputs, tmp_path / "out")
+def test_path_rewrite_keeps_relative_paths_and_urls() -> None:
+    out, applied = bp.rewrite_paths({"a": "/run/", "b": "rel/path", "c": "https://gwosc.org/x/y", "d": "km/s"},
+                                    {"/run": "x"})
+    assert out == {"a": "x", "b": "rel/path", "c": "https://gwosc.org/x/y", "d": "km/s"}
+    assert applied == [{"field": ".a", "to": "x"}]
+
+
+@pytest.mark.parametrize("report", ["n28", "ligo"])
+@pytest.mark.parametrize("rev", ["abc1234-dirty", "unknown", "fffffff"])
+def test_dirty_or_stale_reports_are_rejected(inputs: bp.Inputs, tmp_path: Path, report: str, rev: str) -> None:
+    path = (inputs.n28_report_dir / "pass_fail.json" if report == "n28"
+            else inputs.ligo_report_dir / "ligo_comparison.json")
+    data = json.loads(path.read_text())
+    data["revision"] = rev
+    path.write_text(json.dumps(data))
+    with pytest.raises(bp.PackageError, match="generated"):
+        bp.build(inputs, tmp_path / "out")
     bp.build(inputs, tmp_path / "out", allow_dirty=True)
+
+
+@pytest.mark.parametrize("report", ["n28", "ligo"])
+def test_report_from_another_run_is_rejected(inputs: bp.Inputs, tmp_path: Path, report: str) -> None:
+    path = (inputs.n28_report_dir / "pass_fail.json" if report == "n28"
+            else inputs.ligo_report_dir / "ligo_comparison.json")
+    data = json.loads(path.read_text())
+    if report == "n28":
+        data["n16_dir"] = ["unrelated/relative/run"]
+    else:
+        data["sims"]["N=16"] = "unrelated/relative/run"
+    path.write_text(json.dumps(data))
+    with pytest.raises(bp.PackageError, match="N=16 input"):
+        bp.build(inputs, tmp_path / "out")
 
 
 def test_uncommitted_changes_are_rejected(inputs: bp.Inputs, tmp_path: Path,
@@ -165,9 +240,11 @@ def test_uncommitted_changes_are_rejected(inputs: bp.Inputs, tmp_path: Path,
     bp.build(inputs, tmp_path / "out", allow_dirty=True)
 
 
-@pytest.mark.parametrize("name", ["output/gw150914.par", "output/formaline-jar.txt",
-                                  "output/cactus-source/x.tar.gz", "output/alpha.0.xy.h5",
-                                  "output/checkpoint.chkpt.it_0.h5"])
+@pytest.mark.parametrize("name", ["output/gw150914.par", "output/GW150914.rpar", "output/X.PAR",
+                                  "output/formaline-jar.txt", "output/cactus-source/x.tar.gz",
+                                  "output/alpha.0.xy.h5", "output/alpha.0.xz.h5", "output/alpha.0.yz.h5",
+                                  "output/alpha.xyz.h5", "output/checkpoint.chkpt.it_0.h5",
+                                  "output/run.CHKPT.h5"])
 def test_verify_archive_rejects_forbidden_names(name: str) -> None:
     members = [bp.Member("README.md", b"r"), bp.Member(name, b"x")]
     archive = bp.tar_xz_bytes(members, 0)
@@ -175,14 +252,65 @@ def test_verify_archive_rejects_forbidden_names(name: str) -> None:
         bp.verify_archive(archive, members)
 
 
-def test_logs_must_match_run_info(inputs: bp.Inputs, tmp_path: Path) -> None:
-    inputs.memory_log.write_text("100 30.5GiB / 80GiB 38%\n")
+def test_build_runs_the_archive_check(inputs: bp.Inputs, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    collect = bp.collect
+
+    def with_par(*a: Any, **kw: Any) -> Any:
+        members, meta = collect(*a, **kw)
+        return members + [bp.Member("output/leaked.par", b"x")], meta
+
+    monkeypatch.setattr(bp, "collect", with_par)
+    with pytest.raises(bp.PackageError, match="forbidden"):
+        bp.build(inputs, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_memory_peak_must_match_run_info(inputs: bp.Inputs, tmp_path: Path) -> None:
+    inputs.memory_log.write_text("1797024580 30.5GiB / 80GiB 38%\n1797329493 1GiB / 80GiB 1%\n")
     with pytest.raises(bp.PackageError, match="peak"):
+        bp.build(inputs, tmp_path / "out")
+
+
+def test_memory_log_must_cover_the_run(inputs: bp.Inputs, tmp_path: Path) -> None:
+    inputs.memory_log.write_text("1797024611 29.71GiB / 80GiB 37%\n")  # peak だけ同じ 1 行
+    with pytest.raises(bp.PackageError, match="covers"):
+        bp.build(inputs, tmp_path / "out")
+
+
+@pytest.mark.parametrize("text", ["oops\n", "1797024580\n", "abc 1GiB / 80GiB 1%\n", "# header only\n"])
+def test_malformed_memory_log_is_a_package_error(inputs: bp.Inputs, tmp_path: Path, text: str) -> None:
+    inputs.memory_log.write_text(text)
+    with pytest.raises(bp.PackageError):
+        bp.build(inputs, tmp_path / "out")
+
+
+@pytest.mark.parametrize("text", ["", "repository\tcommit\n", "repository\tcommit\torigin\nCarpet\tabc\thttps://x\n",
+                                  "repository\tcommit\torigin\nCarpet\n"])
+def test_malformed_thorn_commits_is_a_package_error(inputs: bp.Inputs, tmp_path: Path, text: str) -> None:
+    (inputs.dataset_dir / "thorn-commits.tsv").write_text(text)
+    with pytest.raises(bp.PackageError, match="thorn-commits"):
+        bp.build(inputs, tmp_path / "out")
+
+
+@pytest.mark.parametrize("text", [None, 'Cactus_version="4.18.0"\n'])
+def test_formaline_fields_are_required(inputs: bp.Inputs, tmp_path: Path, text: Optional[str]) -> None:
+    jar = inputs.run_dir / "formaline-jar.txt"
+    if text is None:
+        jar.unlink()
+    else:
+        jar.write_text(text)
+    with pytest.raises(bp.PackageError, match="formaline"):
         bp.build(inputs, tmp_path / "out")
 
 
 def test_unfinished_run_is_rejected(inputs: bp.Inputs, tmp_path: Path) -> None:
     inputs.stdout_log.write_text("INFO (Carpet): Terminating due to cctk_final_time at t = 1700.013462\n")
+    with pytest.raises(bp.PackageError, match="stdout"):
+        bp.build(inputs, tmp_path / "out")
+
+
+def test_stdout_with_another_final_time_is_rejected(inputs: bp.Inputs, tmp_path: Path) -> None:
+    inputs.stdout_log.write_text("INFO (Carpet): Terminating due to cctk_final_time at t = 1000.013462\n\nDone.\n")
     with pytest.raises(bp.PackageError, match="stdout"):
         bp.build(inputs, tmp_path / "out")
 
@@ -206,11 +334,14 @@ class FakeZenodo:
 
     base = "https://fake/api"
 
-    def __init__(self, corrupt: Optional[str] = None) -> None:
+    def __init__(self, corrupt: Optional[str] = None, bucket_host: str = "https://fake",
+                 drop_on_save: Optional[str] = None) -> None:
         self.headers: Dict[str, str] = {}
         self.deps: Dict[int, Dict[str, Any]] = {}
         self.calls: List[str] = []
         self.corrupt = corrupt
+        self.bucket_host = bucket_host
+        self.drop_on_save = drop_on_save  # 保存時に黙って落とすメタデータのキー
 
     def _files(self, dep_id: int) -> List[Dict[str, Any]]:
         return [{"id": k, "filename": k, "filesize": len(v), "checksum": hashlib.md5(v).hexdigest()}
@@ -222,7 +353,7 @@ class FakeZenodo:
         if method == "POST" and path == "/deposit/depositions":
             dep_id = 100 + len(self.deps)
             self.deps[dep_id] = {"id": dep_id, "submitted": False, "files": {}, "metadata": {},
-                                 "links": {"bucket": f"https://fake/bucket/{dep_id}",
+                                 "links": {"bucket": f"{self.bucket_host}/bucket/{dep_id}",
                                            "html": f"https://fake/deposit/{dep_id}"}}
             return FakeResponse(201, self._public(dep_id))
         if url.startswith("https://fake/bucket/") and method == "PUT":
@@ -235,6 +366,8 @@ class FakeZenodo:
                                       "checksum": "md5:" + hashlib.md5(data).hexdigest()})
         parts = path.split("/")
         dep_id = int(parts[3])
+        if dep_id not in self.deps:
+            return FakeResponse(404, {"message": "not found"})
         if method == "GET" and len(parts) == 4:
             return FakeResponse(200, self._public(dep_id))
         if method == "GET" and parts[4:] == ["files"]:
@@ -243,7 +376,12 @@ class FakeZenodo:
             del self.deps[dep_id]["files"][parts[5]]
             return FakeResponse(204)
         if method == "PUT" and len(parts) == 4:
-            self.deps[dep_id]["metadata"] = kw["json"]["metadata"]
+            # 実際の Zenodo は related_identifiers に scheme を足して返す
+            meta = json.loads(json.dumps(kw["json"]["metadata"]))
+            for r in meta.get("related_identifiers", []):
+                r["scheme"] = "doi"
+            meta.pop(self.drop_on_save or "", None)
+            self.deps[dep_id]["metadata"] = meta
             return FakeResponse(200, self._public(dep_id))
         if method == "POST" and parts[4:] == ["actions", "publish"]:
             self.deps[dep_id]["submitted"] = True
@@ -255,11 +393,21 @@ class FakeZenodo:
         return {"id": dep_id, "submitted": d["submitted"], "links": d["links"], "metadata": d["metadata"]}
 
 
+META: Dict[str, Any] = {"title": "t", "license": "cc-by-4.0", "description": "<p>d</p>",
+                        "related_identifiers": [{"identifier": "10.5281/zenodo.155394", "relation": "references"}]}
+
+
+def _write_sums(pkg: Path) -> None:
+    lines = [f"{hashlib.sha256((pkg / n).read_bytes()).hexdigest()}  {n}\n" for n in up.SUMMED_FILES]
+    (pkg / "SHA256SUMS").write_text("".join(sorted(lines, key=lambda x: x.split("  ")[1])))
+
+
 @pytest.fixture
 def package(tmp_path: Path) -> Path:
     pkg = tmp_path / "pkg"
-    for name in up.PACKAGE_FILES:
+    for name in up.SUMMED_FILES:
         _write(pkg / name, f"content of {name}\n")
+    _write_sums(pkg)
     return pkg
 
 
@@ -267,73 +415,230 @@ def _client(fake: FakeZenodo) -> up.ZenodoClient:
     return up.ZenodoClient(FakeZenodo.base, "TOKEN", session=fake)
 
 
+def _quiet(*_: Any) -> None:
+    return None
+
+
+def _draft(fake: FakeZenodo, state: Path, package: Path, env: str = "sandbox") -> Dict[str, Any]:
+    return up.draft(_client(fake), env, state, package, META, log=_quiet)
+
+
+def _publish(fake: FakeZenodo, state: Path, package: Path, confirm: Optional[int] = 100,
+             env: str = "sandbox", meta: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    return up.publish(_client(fake), env, state, package, META if meta is None else meta, confirm, log=_quiet)
+
+
 def test_draft_creates_once_and_reuses(package: Path, tmp_path: Path) -> None:
     fake = FakeZenodo()
     state = tmp_path / "state.json"
-    meta = {"title": "t"}
-    s1 = up.draft(_client(fake), "sandbox", state, package, meta, log=lambda *_: None)
-    s2 = up.draft(_client(fake), "sandbox", state, package, meta, log=lambda *_: None)
+    s1 = _draft(fake, state, package)
+    s2 = _draft(fake, state, package)
     assert s1["id"] == s2["id"] == 100 and len(fake.deps) == 1
     assert sorted(fake.deps[100]["files"]) == sorted(up.PACKAGE_FILES)
     assert sum(c.startswith("PUT https://fake/bucket") for c in fake.calls) == 3  # 2 回目は上げ直さない
-    assert fake.deps[100]["metadata"] == meta and not fake.deps[100]["submitted"]
+    assert fake.deps[100]["metadata"]["title"] == "t" and not fake.deps[100]["submitted"]
     assert fake.headers["Authorization"] == "Bearer TOKEN"
+    assert fake.headers["User-Agent"] == up.USER_AGENT
 
 
 def test_draft_replaces_changed_and_stale_files(package: Path, tmp_path: Path) -> None:
     fake = FakeZenodo()
     state = tmp_path / "state.json"
-    up.draft(_client(fake), "sandbox", state, package, {}, log=lambda *_: None)
+    _draft(fake, state, package)
     fake.deps[100]["files"]["old.txt"] = b"stale"
     (package / "README.md").write_text("changed\n")
-    up.draft(_client(fake), "sandbox", state, package, {}, log=lambda *_: None)
+    _write_sums(package)
+    _draft(fake, state, package)
     assert sorted(fake.deps[100]["files"]) == sorted(up.PACKAGE_FILES)
     assert fake.deps[100]["files"]["README.md"] == b"changed\n"
 
 
-def test_draft_detects_md5_mismatch(package: Path, tmp_path: Path) -> None:
+def test_draft_detects_md5_mismatch_and_keeps_the_id(package: Path, tmp_path: Path) -> None:
     fake = FakeZenodo(corrupt="GW150914_16.tar.xz")
+    state = tmp_path / "s.json"
     with pytest.raises(up.ZenodoError, match=r"tar\.xz: server md5 \w+ != local"):
-        up.draft(_client(fake), "sandbox", tmp_path / "s.json", package, {}, log=lambda *_: None)
+        _draft(fake, state, package)
     assert fake.deps[100]["metadata"] == {}  # 照合に失敗したらメタデータまで進まない
+    fake.corrupt = None
+    assert _draft(fake, state, package)["id"] == 100 and len(fake.deps) == 1  # 再実行で同じドラフトを直す
+
+
+def test_draft_checks_what_the_server_stored(package: Path, tmp_path: Path) -> None:
+    fake = FakeZenodo(drop_on_save="license")  # 受け付けたふりをして license を落とすサーバー
+    with pytest.raises(up.ZenodoError, match="metadata on the server does not match: metadata license"):
+        _draft(fake, tmp_path / "s.json", package)
+
+
+def test_failed_state_save_reports_the_new_id(package: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*_: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(up, "save_state", fail)
+    with pytest.raises(up.ZenodoError, match=r"created draft 100 but could not record it"):
+        _draft(FakeZenodo(), tmp_path / "s.json", package)
+
+
+def test_state_is_written_atomically(tmp_path: Path) -> None:
+    state = tmp_path / "d" / "s.json"
+    up.save_state(state, {"env": "sandbox", "id": 1})
+    assert json.loads(state.read_text()) == {"env": "sandbox", "id": 1}
+    assert [p.name for p in state.parent.iterdir()] == ["s.json"]
+
+
+def test_vanished_draft_says_how_to_recover(package: Path, tmp_path: Path) -> None:
+    state = tmp_path / "s.json"
+    state.write_text(json.dumps({"env": "sandbox", "id": 555}))
+    with pytest.raises(up.ZenodoError, match="is gone from sandbox; delete"):
+        _draft(FakeZenodo(), state, package)
+
+
+def test_token_is_not_sent_to_another_host(package: Path, tmp_path: Path) -> None:
+    fake = FakeZenodo(bucket_host="https://elsewhere")
+    with pytest.raises(up.ZenodoError, match="refusing to send the token"):
+        _draft(fake, tmp_path / "s.json", package)
+    assert not [c for c in fake.calls if "elsewhere" in c]
+
+
+def test_connection_errors_become_zenodo_errors(package: Path, tmp_path: Path) -> None:
+    class Broken(FakeZenodo):
+        def request(self, method: str, url: str, **kw: Any) -> FakeResponse:
+            raise ConnectionError("reset by peer")
+
+    with pytest.raises(up.ZenodoError, match="ConnectionError: reset by peer"):
+        _draft(Broken(), tmp_path / "s.json", package)
+
+
+@pytest.mark.parametrize("change", ["edit_readme", "drop_line", "extra_line"])
+def test_local_checksums_must_match(package: Path, tmp_path: Path, change: str) -> None:
+    sums = package / "SHA256SUMS"
+    if change == "edit_readme":
+        (package / "README.md").write_text("edited, SHA256SUMS left as it was\n")
+    elif change == "drop_line":
+        sums.write_text(sums.read_text().splitlines(keepends=True)[0])
+    else:
+        sums.write_text(sums.read_text() + f"{'0' * 64}  other.txt\n")
+    fake = FakeZenodo()
+    with pytest.raises(up.ZenodoError, match="SHA256SUMS"):
+        _draft(fake, tmp_path / "s.json", package)
+    assert not fake.calls  # 何も送らない
 
 
 def test_publish_requires_matching_confirm(package: Path, tmp_path: Path) -> None:
     fake = FakeZenodo()
     state = tmp_path / "state.json"
-    up.draft(_client(fake), "sandbox", state, package, {}, log=lambda *_: None)
+    _draft(fake, state, package)
     for confirm in (None, 999):
         with pytest.raises(up.ZenodoError, match="refusing"):
-            up.publish(_client(fake), state, package, confirm, log=lambda *_: None)
-    assert not fake.deps[100]["submitted"]
-    (package / "README.md").write_text("edited after the draft\n")
-    with pytest.raises(up.ZenodoError, match="files differ"):
-        up.publish(_client(fake), state, package, 100, log=lambda *_: None)
+            _publish(fake, state, package, confirm)
     assert not fake.deps[100]["submitted"]
 
 
-def test_published_draft_is_not_reused(package: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize("server_change", ["same_size_other_bytes", "missing_file", "extra_file"])
+def test_publish_refuses_when_server_files_differ(package: Path, tmp_path: Path, server_change: str) -> None:
     fake = FakeZenodo()
     state = tmp_path / "state.json"
-    up.draft(_client(fake), "sandbox", state, package, {}, log=lambda *_: None)
-    out = up.publish(_client(fake), state, package, 100, log=lambda *_: None)
-    assert out["doi"] == "10.5072/zenodo.100"
-    with pytest.raises(up.ZenodoError, match="already published"):
-        up.draft(_client(fake), "sandbox", state, package, {}, log=lambda *_: None)
+    _draft(fake, state, package)
+    files = fake.deps[100]["files"]
+    if server_change == "same_size_other_bytes":
+        data = files["README.md"]
+        files["README.md"] = data[:-2] + b"X\n"
+    elif server_change == "missing_file":
+        del files["SHA256SUMS"]
+    else:
+        files["notes.txt"] = b"x"
+    with pytest.raises(up.ZenodoError, match="differs from the local package"):
+        _publish(fake, state, package)
+    assert not fake.deps[100]["submitted"]
+    assert up.status(_client(fake), "sandbox", state, package, META, log=_quiet) == 1
 
 
-def test_state_from_another_env_is_rejected(package: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize("key,value", [("license", "cc-zero"), ("title", "other"), ("description", "<p>x</p>"),
+                                       ("related_identifiers", [])])
+def test_publish_refuses_when_server_metadata_differs(package: Path, tmp_path: Path, key: str, value: Any) -> None:
+    fake = FakeZenodo()
     state = tmp_path / "state.json"
-    state.write_text(json.dumps({"env": "sandbox", "id": 1}))
-    with pytest.raises(up.ZenodoError, match="belongs to sandbox"):
-        up.draft(_client(FakeZenodo()), "production", state, package, {}, log=lambda *_: None)
+    _draft(fake, state, package)
+    assert up.status(_client(fake), "sandbox", state, package, META, log=_quiet) == 0
+    fake.deps[100]["metadata"][key] = value  # 誰かが UI で変えた
+    assert up.status(_client(fake), "sandbox", state, package, META, log=_quiet) == 1
+    with pytest.raises(up.ZenodoError, match=f"metadata {key}"):
+        _publish(fake, state, package)
+    assert not fake.deps[100]["submitted"]
+
+
+def test_metadata_comparison_allows_server_additions() -> None:
+    remote = {"title": "t", "license": {"id": "cc-by-4.0"}, "description": "<p>d</p>\n",
+              "related_identifiers": [{"identifier": "10.5281/zenodo.155394", "relation": "references",
+                                       "scheme": "doi"}], "publication_date": "2026-12-15"}
+    assert up.compare_metadata(remote, META) == []
+    assert up.compare_metadata({**remote, "license": "cc-zero"}, META) != []
+
+
+def test_publish_and_record(package: Path, tmp_path: Path) -> None:
+    fake = FakeZenodo()
+    state = tmp_path / "state.json"
+    _draft(fake, state, package)
+    out = _publish(fake, state, package)
+    assert out["doi"] == "10.5072/zenodo.100" and fake.deps[100]["submitted"]
+    saved = json.loads(state.read_text())
+    assert saved["published"] is True and saved["doi"] == "10.5072/zenodo.100"
+    with pytest.raises(up.ZenodoError, match="already published"):
+        _draft(fake, state, package)
+    with pytest.raises(up.ZenodoError, match="already published"):
+        _publish(fake, state, package)
+
+
+@pytest.mark.parametrize("command", ["draft", "status", "publish"])
+def test_state_from_another_env_is_rejected(package: Path, tmp_path: Path, command: str) -> None:
+    fake = FakeZenodo()
+    state = tmp_path / "state.json"
+    _draft(fake, state, package)
+    with pytest.raises(up.ZenodoError, match="belongs to sandbox, not production"):
+        if command == "draft":
+            _draft(fake, state, package, env="production")
+        elif command == "status":
+            up.status(_client(fake), "production", state, package, META, log=_quiet)
+        else:
+            _publish(fake, state, package, env="production")
+    assert not fake.deps[100]["submitted"]
+
+
+def test_compare_files_reports_size_and_md5(package: Path) -> None:
+    local = up.local_files(package)
+    remote = [{"filename": n, "filesize": p.stat().st_size, "checksum": "md5:" + up.md5_file(p)}
+              for n, p in local.items()]
+    assert up.compare_files(remote, local) == []
+    remote[0] = {**remote[0], "filesize": 1}
+    remote[1] = {**remote[1], "checksum": "0" * 32}
+    problems = up.compare_files(remote, local)
+    assert any("size 1 on the server" in p for p in problems)
+    assert any(f"md5 {'0' * 32} on the server" in p for p in problems)
+
+
+def test_load_metadata_requires_the_main_fields(tmp_path: Path) -> None:
+    desc = _write(tmp_path / "d.html", "<p>d</p>\n")
+    for missing in ("upload_type", "title", "creators", "license"):
+        meta = {"upload_type": "dataset", "title": "t", "creators": [{"name": "A, B"}], "license": "cc-by-4.0"}
+        del meta[missing]
+        with pytest.raises(up.ZenodoError, match=f"missing {missing}"):
+            up.load_metadata(_write(tmp_path / "m.json", json.dumps(meta)), desc)
+    with pytest.raises(up.ZenodoError, match="missing description"):
+        up.load_metadata(_write(tmp_path / "m.json", json.dumps({"upload_type": "dataset", "title": "t",
+                                                                  "creators": [{"name": "A"}],
+                                                                  "license": "cc-by-4.0"})),
+                         _write(tmp_path / "empty.html", "\n"))
 
 
 def test_token_file_must_be_private(tmp_path: Path) -> None:
     tok = tmp_path / "token"
+    with pytest.raises(up.ZenodoError, match="not found"):
+        up.read_token(tok)
     tok.write_text("abc\n")
     tok.chmod(0o644)
     with pytest.raises(up.ZenodoError, match="chmod 600"):
         up.read_token(tok)
     tok.chmod(0o600)
     assert up.read_token(tok) == "abc"
+    tok.write_text("\n")
+    with pytest.raises(up.ZenodoError, match="empty"):
+        up.read_token(tok)

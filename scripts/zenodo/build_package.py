@@ -23,6 +23,7 @@ import hashlib
 import io
 import json
 import lzma
+import os
 import platform
 import re
 import subprocess
@@ -71,10 +72,19 @@ LIGO_REPORT_FILES: Tuple[str, ...] = (
     )),
 )
 
-# アーカイブに入っていたら失敗にする名前 (ライセンス上の理由と容量の理由)
+# アーカイブに入っていたら失敗にする名前 (ライセンス上の理由と容量の理由)。大文字小文字は区別しない
 FORBIDDEN_PATTERNS: Tuple[str, ...] = (
-    r"\.r?par$", r"formaline", r"cactus-source", r"checkpoint", r"\.(xy|xz|yz)\.h5$",
+    r"\.r?par$", r"formaline", r"cactus-source", r"checkpoint", r"chkpt", r"\.(xy|xz|yz|xyz)\.h5$",
 )
+# レポート JSON の中で、N=16 の入力 (この run の出力ディレクトリ) を指すフィールド
+N16_INPUT_FIELDS: Dict[str, Tuple[str, ...]] = {
+    "pass_fail.json": (".n16_dir[0]",),
+    "ligo_comparison.json": (".sims.N=16",),
+}
+# JSON の文字列のどこかに現れたら止める、パスらしい部分 (URL の // や単位の km/s は除く)
+PATH_LIKE_RE = re.compile(r"(?<![\w.:/])(?:~|/)[\w.-]+/")
+# メモリログの最初と最後の標本が、run の開始・終了からこれ以上離れていたら止める
+MEMORY_LOG_COVERAGE_TOLERANCE_S = 300
 
 FINAL_TIME_RE = re.compile(r"Terminating due to cctk_final_time at t = ([0-9.]+)")
 MEM_UNITS = {"B": 1, "KiB": 2 ** 10, "MiB": 2 ** 20, "GiB": 2 ** 30, "TiB": 2 ** 40}
@@ -109,8 +119,14 @@ def rewrite_paths(obj: Any, replacements: Dict[str, str], where: str = "") -> Tu
     """
     applied: List[Dict[str, str]] = []
 
+    def check(text: str, path: str) -> None:
+        if text.startswith("/") or text.startswith("~") or PATH_LIKE_RE.search(text):
+            raise PackageError(f"{where}{path}: absolute path left in report: {text}")
+
     def walk(x: Any, path: str) -> Any:
         if isinstance(x, dict):
+            for k in x:
+                check(str(k), f"{path} (key {k!r})")
             return {k: walk(v, f"{path}.{k}") for k, v in x.items()}
         if isinstance(x, list):
             return [walk(v, f"{path}[{i}]") for i, v in enumerate(x)]
@@ -119,8 +135,7 @@ def rewrite_paths(obj: Any, replacements: Dict[str, str], where: str = "") -> Tu
             if key in replacements:
                 applied.append({"field": path, "to": replacements[key]})
                 return replacements[key]
-            if x.startswith("/") or x.startswith("~"):
-                raise PackageError(f"{where}{path}: absolute path left in report: {x}")
+            check(x, path)
         return x
 
     return walk(obj, ""), applied
@@ -145,12 +160,15 @@ def read_formaline_fields(run_dir: Path) -> Dict[str, str]:
     """``formaline-jar.txt`` から公開してよい項目だけを読む (ファイル自体は入れない)."""
     jar = run_dir / "formaline-jar.txt"
     fields: Dict[str, str] = {}
-    if not jar.exists():
-        return fields
+    if not jar.is_file():
+        raise PackageError(f"missing input: {jar}")
     for line in jar.read_text(errors="replace").splitlines():
         m = re.match(r'^([A-Za-z_]+)="(.*)"$', line)
         if m and m.group(1) in FORMALINE_KEYS and m.group(1) not in fields:
             fields[m.group(1)] = m.group(2)
+    missing = [k for k in FORMALINE_KEYS if k not in fields]
+    if missing:
+        raise PackageError(f"{jar}: missing {missing}")
     return fields
 
 
@@ -173,30 +191,44 @@ def parse_memory_log(text: str) -> Dict[str, Any]:
         if not line.strip() or line.startswith("#"):
             continue
         parts = line.split()
-        m = re.fullmatch(r"([0-9.]+)([KMGT]iB|B)", parts[1])
-        if not m:
+        m = re.fullmatch(r"([0-9.]+)([KMGT]iB|B)", parts[1]) if len(parts) > 1 else None
+        if not m or not parts[0].isdigit():
             raise PackageError(f"unexpected memory sample: {line!r}")
         peak = max(peak, float(m.group(1)) * MEM_UNITS[m.group(2)])
         samples += 1
         times.append(int(parts[0]))
+    if not times:
+        raise PackageError("memory log has no samples")
     gaps = sorted(b - a for a, b in zip(times, times[1:]))
     return {
         "peak_GiB": round(peak / 2 ** 30, 2),
         "samples": samples,
         "median_interval_s": gaps[len(gaps) // 2] if gaps else None,
+        "first_sample_utc": _utc(times[0]),
+        "last_sample_utc": _utc(times[-1]),
     }
 
 
+def _utc(epoch: int) -> str:
+    return dt.datetime.fromtimestamp(epoch, tz=dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _epoch(utc: str) -> int:
+    return int(dt.datetime.strptime(utc, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc).timestamp())
+
+
 def read_thorn_commits(tsv: Path) -> List[Dict[str, str]]:
-    rows = tsv.read_text().splitlines()
-    header = rows[0].split("\t")
-    if header != ["repository", "commit", "origin"]:
-        raise PackageError(f"{tsv}: unexpected header {header}")
+    rows = tsv.read_text().splitlines() if tsv.is_file() else []
+    if not rows or rows[0].split("\t") != ["repository", "commit", "origin"]:
+        raise PackageError(f"{tsv}: missing or unexpected header")
     out = []
     for row in rows[1:]:
-        if row.strip():
-            repo, commit, origin = row.split("\t")
-            out.append({"repository": repo, "commit": commit, "origin": origin})
+        if not row.strip():
+            continue
+        fields = row.split("\t")
+        if len(fields) != 3 or not re.fullmatch(r"[0-9a-f]{40}", fields[1]):
+            raise PackageError(f"{tsv}: unexpected row {row!r}")
+        out.append(dict(zip(("repository", "commit", "origin"), fields)))
     return out
 
 
@@ -228,6 +260,12 @@ def _report_member(src: Path, arcname: str, run_dir: Path) -> Tuple[Member, str,
     report, applied = rewrite_paths(report, replacements, where=f"{arcname}: ")
     for a in applied:
         a["file"] = arcname
+    # N=16 の入力がこの run を指していること (別の run から作ったレポートを拾わないため)
+    expected = N16_INPUT_FIELDS.get(src.name, ())
+    rewritten = {a["field"] for a in applied}
+    if not set(expected) <= rewritten:
+        raise PackageError(f"{arcname}: the N=16 input {sorted(set(expected) - rewritten)} "
+                           f"is not the run directory {run_dir}")
     data = (json.dumps(report, indent=2, ensure_ascii=False, sort_keys=False) + "\n").encode()
     return Member(arcname, data), str(report.get("revision", "unknown")), applied
 
@@ -275,6 +313,11 @@ def collect(inputs: Inputs, allow_dirty: bool = False) -> Tuple[List[Member], Di
     if memory_info["peak_GiB"] != sim["peak_container_memory_GiB"]:
         raise PackageError(f"memory log peak {memory_info['peak_GiB']} GiB != run-info.json "
                            f"{sim['peak_container_memory_GiB']} GiB")
+    tol = MEMORY_LOG_COVERAGE_TOLERANCE_S
+    if (_epoch(memory_info["first_sample_utc"]) > _epoch(sim["start_utc"]) + tol
+            or _epoch(memory_info["last_sample_utc"]) < _epoch(sim["end_utc"]) - tol):
+        raise PackageError(f"memory log covers {memory_info['first_sample_utc']} to {memory_info['last_sample_utc']}, "
+                           f"not the run {sim['start_utc']} to {sim['end_utc']}")
 
     mtime = dt.datetime.strptime(run_info["dataset"]["packaging_mtime_utc"], "%Y-%m-%dT%H:%M:%SZ")
     provenance = {
@@ -364,7 +407,7 @@ def verify_archive(archive: bytes, members: Sequence[Member]) -> None:
             if not (info.name == DATASET_DIRNAME or info.name.startswith(DATASET_DIRNAME + "/")):
                 raise PackageError(f"unexpected top-level entry: {info.name}")
             for pat in FORBIDDEN_PATTERNS:
-                if re.search(pat, info.name):
+                if re.search(pat, info.name, flags=re.IGNORECASE):
                     raise PackageError(f"forbidden entry in archive: {info.name}")
             if info.isfile():
                 f = tar.extractfile(info)
@@ -380,10 +423,13 @@ def build(inputs: Inputs, out_dir: Path, allow_dirty: bool = False) -> Dict[str,
     archive = tar_xz_bytes(members, meta["mtime"])
     verify_archive(archive, members)
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / ARCHIVE_NAME).write_bytes(archive)
-    (out_dir / "README.md").write_bytes(meta["readme"])
     sums = {ARCHIVE_NAME: sha256_hex(archive), "README.md": sha256_hex(meta["readme"])}
-    (out_dir / "SHA256SUMS").write_text("".join(f"{h}  {n}\n" for n, h in sorted(sums.items())))
+    # SHA256SUMS を最後に置き換える。途中で止まると一覧と中身が食い違い、upload.py が拒否する
+    for name, data in ((ARCHIVE_NAME, archive), ("README.md", meta["readme"]),
+                       ("SHA256SUMS", "".join(f"{h}  {n}\n" for n, h in sorted(sums.items())).encode())):
+        tmp = out_dir / f".{name}.tmp"
+        tmp.write_bytes(data)
+        os.replace(tmp, out_dir / name)
     return sums
 
 
