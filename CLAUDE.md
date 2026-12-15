@@ -94,6 +94,7 @@
 | 5 | 3D 可視化（オプション） | [#5](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/5) | 未着手 |
 | 3c-5 | N=16 通し run (0 → 1700 M、1 回の起動) | - | ✅ 完了 (2026-12-15、84h42m, 1700.013 M, peak 29.71 GiB) |
 | 6 | LIGO 観測データ (GWOSC) との比較 | [#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27) | ✅ 完了 (2026-12-15、N=16 / N=28 とも χ_eff・χ_f が 90% 区間内、Fig.1 データへのフィット R² 0.75 / 0.72) |
+| - | N=16 データセットの Zenodo 公開 | [#29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29) | 🚧 作業中 (パッケージ作成済み、sandbox で予行) |
 
 **Phase 3 の分割方針**: 公式 GW150914.rpar は N=28 前提の grid 設計で N<28
 では crash する（Issue #9）。grid 改変と本番実行を同時に debug すると切り分けが
@@ -797,6 +798,59 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
   時刻・位相のフィットに吸収され、検出器の雑音に比べて小さい
 - 図とパラメータ表は `make ligo-figures` で `docs/figures/phase6/` にコピーして git 管理
   (JSON はホームの絶対パスを含むので入れない)
+
+## Zenodo 公開メモ (N=16 データセット, Issue #29)
+
+### 構成
+
+- 置き場所: `zenodo/gw150914-n16-v1/` に `README.md` (データセットの説明、英語)、
+  `metadata.json` (Zenodo のメタデータ)、`description.html` (Zenodo の abstract)、
+  `run-info.json` (run の事実と rpar からの変更点)、`thorn-commits.tsv` (79 repo の commit)
+- スクリプト: `scripts/zenodo/build_package.py` (パッケージ作成)、`scripts/zenodo/upload.py`
+  (Zenodo deposit API)。make ターゲットは `makefiles/zenodo.mk`
+- アップロードするファイルは `GW150914_16.tar.xz` + 最上位の `README.md` / `SHA256SUMS` の 3 つ。
+  公式 N=28 レコードは同じ中身を 3 形式で並べているが、こちらは tar.xz だけ (Syota さん判断)
+- アーカイブの中身: 出力 24 ファイル (無改変)、stdout、コンテナのメモリログ、N=28 比較と
+  LIGO 比較のレポート、`PROVENANCE.json`
+- 入れないもの: rpar と生成 `.par` (rpar に著作権表示はあるがライセンスの付与が無い。
+  `par/GW150914/README.md` 参照)、`formaline-jar.txt` (`.par` 全文を含む)、Formaline の
+  `cactus-source/` (thorn ごとのライセンス)、checkpoint、2D スライス
+- creators / affiliation / ORCID は既存のポスター (10.5281/zenodo.23673961) と同じ。
+  license は cc-by-4.0 (dataset の既定 cc-zero なので明示)。公式 N=28 は `references`、
+  本 repo のタグ `dataset-n16-v1.0.0` は `isSupplementedBy`、ET Kruskal は `isCompiledBy`
+
+### 再現性の担保
+
+- tar.xz はバイト単位で再現できる (PAX、mtime は run 終了時刻で固定、uid/gid 0、
+  エントリ順をソート、xz preset 9 extreme、単一スレッド)。`make zenodo-package-check` で確認
+- 作業ツリーに未コミットの変更があるとき、レポートの revision が HEAD と違う・dirty・unknown
+  のときは拒否する (`ALLOW_DIRTY=1` は予行専用)
+- `run-info.json` の終了時刻や peak メモリは stdout / メモリログと突き合わせ、合わなければ止める
+- JSON 中の run ディレクトリの絶対パスは `GW150914_16/output` に置き換え、それ以外の
+  絶対パスや `~` が残っていれば止める
+
+### アップロードの手順と安全策
+
+- 既定は `ZENODO_ENV=sandbox`。sandbox は本番と別アカウント・別トークンで、DOI は 10.5072
+- トークンは `~/.config/zenodo/sandbox-token` / `~/.config/zenodo/token` (chmod 600)。
+  group / other が読めると拒否し、表示もしない
+- ドラフトの id は `dist/zenodo/state/<dataset>-<env>.json` に残し、再実行では同じドラフトを
+  更新する。公開済みの deposition は再利用しない
+- ファイルごとにサーバーが返す md5 をローカルと照合し、合わなければメタデータを書く前に止める
+- 公開は `make zenodo-publish CONFIRM=<deposition id>`。id が state と一致し、ファイルが
+  パッケージと一致するときだけ実行する。**本番の公開は DOI が発行され取り消せないので、
+  Syota さんの明示の承認を得てから**
+- Zenodo では公開後もメタデータは編集できる。ファイルの差し替えは公開後 30 日以内のみで、
+  それ以降は新しい version になる
+
+### 判明した事実 (2026-12-15)
+
+- **sphere_inner_radius の実際の値は 85.66 M** (Phase 3b-ii メモ参照)。以前の記述 77.10 M は誤り
+- 公式 N=28 の output-0000 には ah3 (common horizon) と拘束条件の出力が無い
+- merger 後、ah1 / ah2 は common horizon に収束し ah3 と同じ値を出し続ける。
+  common horizon の探索は iteration 212515 (t ≈ 800 M) から
+- merger から 1700 M までの common horizon 重心の移動は N=16 で 2.83 M、N=28 で 0.31 M。
+  原因は調べていない (データセットの README の Known limitations に記載)
 
 ## 成果物の扱い
 

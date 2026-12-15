@@ -316,6 +316,44 @@ Outputs go to `reports/ligo/`: `ligo_comparison.json`, `parameters.md`
 and four plots. `make ligo-figures` copies the plots and the table to
 [`docs/figures/phase6/`](docs/figures/phase6/), which is versioned.
 
+### Publishing the N=16 dataset on Zenodo
+
+The diagnostic output of the N=16 full run is prepared for Zenodo as a
+low-resolution companion to the official N=28 record
+([Issue #29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29)).
+The dataset card, the Zenodo metadata and the run facts live in
+[`zenodo/gw150914-n16-v1/`](zenodo/gw150914-n16-v1/).
+
+The upload has three files: `GW150914_16.tar.xz`, plus `README.md` and
+`SHA256SUMS` at the top level.
+The archive holds the run's ASCII and HDF5 diagnostics (horizons,
+punctures, quasi-local measures, ψ4 multipoles, constraints, memory),
+the `cactus_sim` stdout, the container memory log, the N=28 and LIGO
+comparison reports and `PROVENANCE.json`.
+It leaves out the rpar and the generated `.par`, the Formaline source
+archives, checkpoints and 2D slices.
+
+```bash
+make zenodo-package        # rebuild the comparison reports, then dist/zenodo/gw150914-n16-v1/
+make zenodo-package-check  # rebuild elsewhere and compare byte for byte
+make zenodo-draft          # create or update a draft on the Zenodo sandbox; checks every md5
+make zenodo-status         # show the draft and whether its files match the package
+
+# after the sandbox rehearsal
+make zenodo-draft ZENODO_ENV=production
+make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id>   # issues the DOI; cannot be undone
+```
+
+- The package is byte-reproducible. `make zenodo-package` refuses a
+  working tree with uncommitted changes, and reports made at another
+  revision (`ALLOW_DIRTY=1` skips this for rehearsals only).
+- Tokens are read from `~/.config/zenodo/sandbox-token` and
+  `~/.config/zenodo/token`, which must not be readable by group or others.
+  The script never prints them.
+- The draft's id is kept in `dist/zenodo/state/`, so running
+  `make zenodo-draft` again updates the same draft instead of creating a new one.
+- The metadata links to the tag `dataset-n16-v1.0.0` of this repository.
+
 ## Project status
 
 | Phase | Topic | Status |
@@ -333,6 +371,7 @@ and four plots. `make ligo-figures` copies the plots and the table to
 | 4 | Orbit/waveform extraction + Zenodo N=28 comparison ([#4](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/4)) | ✅ Done (Stage A/B/C all overall_pass=True; ψ4 peak amplitude -1.79% / peak time -0.28 M) |
 | 5 | 3D visualisation (optional, [#5](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/5)) | Not started |
 | 6 | Comparison with LIGO observations ([#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27)) | ✅ Done (N=16 full run 0 → 1700 M in one launch, 84h42m; χ_eff and χ_f within LIGO's 90% intervals; fit R² 0.75 / 0.72 against the PRL Fig. 1 data, same as N=28) |
+| - | Zenodo dataset of the N=16 run ([#29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29)) | 🚧 In progress (package built; sandbox draft) |
 
 ## References
 
@@ -387,7 +426,11 @@ and four plots. `make ligo-figures` copies the plots and the table to
 > or recommendations expressed in this material do not necessarily reflect the
 > views of the National Science Foundation.
 
-- **Zenodo N=28 reference** (Phase 4, 6): <https://doi.org/10.5281/zenodo.155394>
+- **Zenodo N=28 reference** (Phase 4, 6): B. Wardell, I. Hinder and
+  E. Bentivegna, "Simulation of GW150914 binary black hole merger using
+  the Einstein Toolkit", <https://doi.org/10.5281/zenodo.155394>,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  The data are used unmodified; the N=16 vs N=28 plots draw them next to this project's run.
 
 ## License
 
