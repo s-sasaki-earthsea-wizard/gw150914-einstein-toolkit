@@ -187,3 +187,11 @@ compare-ligo-n28-host: ## LIGO 観測データ比較を Zenodo N=28 だけで実
 	python3 -m scripts.analyze.compare_ligo \
 	  --n28-dir "$(ZENODO_N28_SIMDIR)" \
 	  --output-dir "$(LIGO_OUTPUT_DIR)/n28_only"
+
+LIGO_FIGURE_DIR ?= docs/figures/phase6
+
+.PHONY: ligo-figures
+ligo-figures: ## compare-ligo-host の図 4 枚とパラメータ表を docs/figures/phase6/ にコピー (git 管理用)
+	@test -d "$(LIGO_OUTPUT_DIR)/plots" || (echo "先に make compare-ligo-host を実行してください" && exit 1)
+	@mkdir -p $(LIGO_FIGURE_DIR)
+	cp $(LIGO_OUTPUT_DIR)/plots/*.png $(LIGO_OUTPUT_DIR)/parameters.md $(LIGO_FIGURE_DIR)/
