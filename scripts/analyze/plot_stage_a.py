@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 
 from . import _simdir
+from ._figcredit import save_with_credit as _save
 
 
 def _plot_overlay(
@@ -72,8 +73,12 @@ def generate_plots(
     output_dir: Path | str,
     t_target: float = 100.0,
     psi4_radius: float = 100.0,
+    revision: str = "unknown",
 ) -> None:
-    """全 5 種の overlay plot を ``output_dir`` に出力."""
+    """全 5 種の overlay plot を ``output_dir`` に出力.
+
+    各図の下端に、N=28 データの出典 (CC BY 4.0) と生成した版 ``revision`` を書く。
+    """
     import matplotlib
 
     matplotlib.use("Agg")
@@ -93,8 +98,7 @@ def generate_plots(
     ax.axvline(t_target, color="gray", ls=":", alpha=0.7, label=f"t={t_target} M")
     ax.set_title("Stage A: Orbital separation D(t)")
     ax.legend()
-    fig.tight_layout()
-    fig.savefig(output_dir / "orbit_separation.png", dpi=120)
+    _save(fig, output_dir / "orbit_separation.png", revision)
     plt.close(fig)
 
     # 2. m_horizon(t)
@@ -107,8 +111,7 @@ def generate_plots(
         _plot_overlay(ax, n16_d, n28_d, t_plot_max, f"{title} horizon mass [M]")
         ax.axvline(t_target, color="gray", ls=":", alpha=0.7)
         ax.set_title(f"Stage A: {title} horizon mass")
-    fig.tight_layout()
-    fig.savefig(output_dir / "horizon_mass.png", dpi=120)
+    _save(fig, output_dir / "horizon_mass.png", revision)
     plt.close(fig)
 
     # 3. χ(t)
@@ -129,8 +132,7 @@ def generate_plots(
         _plot_overlay(ax, n16_d, n28_d, t_plot_max, f"{title} χ = J/M²")
         ax.axvline(t_target, color="gray", ls=":", alpha=0.7)
         ax.set_title(f"Stage A: {title} dimensionless spin")
-    fig.tight_layout()
-    fig.savefig(output_dir / "spin.png", dpi=120)
+    _save(fig, output_dir / "spin.png", revision)
     plt.close(fig)
 
     # 4-5. ψ4 (l=2, m=2) at r=psi4_radius
@@ -142,8 +144,7 @@ def generate_plots(
                   f"Re ψ4_22 at r={psi4_radius} M")
     ax.axvline(t_target, color="gray", ls=":", alpha=0.7)
     ax.set_title(f"Stage A: Re ψ4_22 (r={psi4_radius} M)")
-    fig.tight_layout()
-    fig.savefig(output_dir / "psi4_22_re.png", dpi=120)
+    _save(fig, output_dir / "psi4_22_re.png", revision)
     plt.close(fig)
 
     fig, ax = plt.subplots(figsize=(8, 5))
@@ -153,6 +154,5 @@ def generate_plots(
                   f"|ψ4_22| at r={psi4_radius} M")
     ax.axvline(t_target, color="gray", ls=":", alpha=0.7)
     ax.set_title(f"Stage A: |ψ4_22| (r={psi4_radius} M)")
-    fig.tight_layout()
-    fig.savefig(output_dir / "psi4_22_amplitude.png", dpi=120)
+    _save(fig, output_dir / "psi4_22_amplitude.png", revision)
     plt.close(fig)

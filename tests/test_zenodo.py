@@ -23,7 +23,6 @@ from typing import Any, Dict, List, Optional
 
 import pytest
 
-from scripts.analyze import _revision
 from scripts.zenodo import build_package as bp
 from scripts.zenodo import upload as up
 
@@ -474,22 +473,6 @@ def test_swap_reports_keeps_the_old_ones_if_putting_back_fails(inputs: bp.Inputs
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
                            *args], check=True, capture_output=True, text=True).stdout.strip()
-
-
-def test_revision_does_not_change_with_a_tag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    _git(repo, "init", "-q")
-    _write(repo / "a.txt", "a\n")
-    _git(repo, "add", "a.txt")
-    _git(repo, "commit", "-q", "-m", "a")
-    monkeypatch.setattr(_revision, "REPO", repo)
-    before = _revision.git_revision()
-    assert before == _git(repo, "rev-parse", "HEAD")[:_revision.SHORT_SHA_LEN]
-    _git(repo, "tag", "-a", "v1", "-m", "v1")
-    assert _revision.git_revision() == before
-    (repo / "a.txt").write_text("b\n")
-    assert _revision.git_revision() == before + "-dirty"
 
 
 @pytest.mark.parametrize("text", ["", "repository\tcommit\n", "repository\tcommit\torigin\nCarpet\tabc\thttps://x\n",

@@ -290,9 +290,17 @@ make compare-stage-b
 make compare-stage-c
 ```
 
-Each target writes a pass/fail JSON plus 6–9 overlay plots to
+Each target writes a pass/fail JSON plus 5–9 overlay plots to
 `reports/stage_{a,b,c}/`. Docker-free host variants
 (`compare-stage-{a,b,c}-host`) are also available.
+Every plot carries the credit for the N=28 data and the commit it was
+drawn at.
+
+The Stage A and Stage B plots in [`docs/images/phase4/`](docs/images/phase4/)
+and [`docs/img/phase4/`](docs/img/phase4/) come from the stage-split run,
+whose output no longer exists, so they cannot be redrawn.
+`make phase4-figures` adds the N=28 credit as a footer below each of
+them, without changing the plot itself.
 
 ### Phase 6: comparison with LIGO observations
 

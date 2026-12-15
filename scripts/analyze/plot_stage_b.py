@@ -12,8 +12,8 @@
     chi_common.png                   — common horizon χ(t) 絶対時刻軸
     ringdown_aligned.png             — m_h, χ を merger-aligned (ringdown 詳細比較)
     psi4_22_re.png                   — Re ψ4_22(t) 絶対時刻軸
-    psi4_22_amplitude.png            — \|ψ4_22\|(t) **log y-axis** (inspiral から peak まで)
-    psi4_22_amplitude_aligned.png    — \|ψ4_22\|(t - t_merger) merger 揃え + log scale
+    psi4_22_amplitude.png            — |ψ4_22|(t) **log y-axis** (inspiral から peak まで)
+    psi4_22_amplitude_aligned.png    — |ψ4_22|(t - t_merger) merger 揃え + log scale
 
 linear vs log の使い分け: ψ4 振幅は inspiral (~5e-5) と peak (~7e-4) で
 1 桁以上差があり、linear scale だと peak が支配的になり inspiral 同士の
@@ -28,6 +28,7 @@ from pathlib import Path
 import numpy as np
 
 from . import _simdir
+from ._figcredit import save_with_credit as _save
 
 
 def _puncture_xy(sim_dir: Path | str) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -60,8 +61,12 @@ def generate_plots(
     output_dir: Path | str,
     target_time_M: float = 1000.0,
     psi4_radius: float = 100.0,
+    revision: str = "unknown",
 ) -> None:
-    """Stage B 用 6 種の overlay plot を ``output_dir`` に出力."""
+    """Stage B 用 overlay plot を ``output_dir`` に出力.
+
+    各図の下端に、N=28 データの出典 (CC BY 4.0) と生成した版 ``revision`` を書く。
+    """
     import matplotlib
 
     matplotlib.use("Agg")
@@ -90,12 +95,11 @@ def generate_plots(
                        color="red", s=30, marker="x", zorder=3, label="end")
         ax.set_xlabel("x [M]")
         ax.set_ylabel("y [M]")
-        ax.set_title(f"Orbit trajectory ({label})")
+        ax.set_title(f"Orbit trajectory — {label}")
         ax.set_aspect("equal", adjustable="datalim")
         ax.grid(alpha=0.3)
         ax.legend(loc="upper right")
-    fig.tight_layout()
-    fig.savefig(output_dir / "orbit_trajectory.png", dpi=120)
+    _save(fig, output_dir / "orbit_trajectory.png", revision)
     plt.close(fig)
 
     # ------------------------------------------------------------------------
@@ -116,8 +120,7 @@ def generate_plots(
     ax.set_title("Stage B: Orbital separation D(t)")
     ax.legend()
     ax.grid(alpha=0.3)
-    fig.tight_layout()
-    fig.savefig(output_dir / "orbit_separation.png", dpi=120)
+    _save(fig, output_dir / "orbit_separation.png", revision)
     plt.close(fig)
 
     # ------------------------------------------------------------------------
@@ -143,8 +146,7 @@ def generate_plots(
     ax.set_title("Stage B: Common horizon mass (post-merger)")
     ax.legend()
     ax.grid(alpha=0.3)
-    fig.tight_layout()
-    fig.savefig(output_dir / "horizon_mass_common.png", dpi=120)
+    _save(fig, output_dir / "horizon_mass_common.png", revision)
     plt.close(fig)
 
     # ------------------------------------------------------------------------
@@ -171,8 +173,7 @@ def generate_plots(
     ax.set_title("Stage B: Common horizon dimensionless spin")
     ax.legend()
     ax.grid(alpha=0.3)
-    fig.tight_layout()
-    fig.savefig(output_dir / "chi_common.png", dpi=120)
+    _save(fig, output_dir / "chi_common.png", revision)
     plt.close(fig)
 
     # ------------------------------------------------------------------------
@@ -195,8 +196,7 @@ def generate_plots(
     ax.set_title(f"Stage B: Re ψ4_22 (r={psi4_radius} M, full inspiral + early ringdown)")
     ax.legend()
     ax.grid(alpha=0.3)
-    fig.tight_layout()
-    fig.savefig(output_dir / "psi4_22_re.png", dpi=120)
+    _save(fig, output_dir / "psi4_22_re.png", revision)
     plt.close(fig)
 
     # log y-axis 版: inspiral (~5e-5) と peak (~7e-4) を 1 つの図で比較。
@@ -220,8 +220,7 @@ def generate_plots(
     ax.set_title(f"Stage B: |ψ4_22| (r={psi4_radius} M, log scale)")
     ax.legend()
     ax.grid(alpha=0.3, which="both")
-    fig.tight_layout()
-    fig.savefig(output_dir / "psi4_22_amplitude.png", dpi=120)
+    _save(fig, output_dir / "psi4_22_amplitude.png", revision)
     plt.close(fig)
 
     # ------------------------------------------------------------------------
@@ -259,8 +258,7 @@ def generate_plots(
         ax.set_title("Stage B: |ψ4_22| merger-aligned overlay (log scale)")
         ax.legend()
         ax.grid(alpha=0.3, which="both")
-        fig.tight_layout()
-        fig.savefig(output_dir / "psi4_22_amplitude_aligned.png", dpi=120)
+        _save(fig, output_dir / "psi4_22_amplitude_aligned.png", revision)
         plt.close(fig)
 
         # 7b. orbital separation merger-aligned
@@ -279,8 +277,7 @@ def generate_plots(
         ax.set_title("Stage B: Orbital separation merger-aligned overlay")
         ax.legend()
         ax.grid(alpha=0.3)
-        fig.tight_layout()
-        fig.savefig(output_dir / "orbit_separation_aligned.png", dpi=120)
+        _save(fig, output_dir / "orbit_separation_aligned.png", revision)
         plt.close(fig)
 
         # 7c. ringdown m_h, χ merger-aligned (2 panels)
@@ -311,7 +308,7 @@ def generate_plots(
         ax.set_ylabel("Common horizon mass M_h [M]")
         ax.set_ylim(0.945, 0.96)
         ax.set_title(f"Stage B: Ringdown comparison (merger-aligned, t≥{ringdown_t_min:.0f} M)")
-        ax.legend(loc="center right")
+        ax.legend(loc="lower right")
         ax.grid(alpha=0.3)
 
         # χ panel
@@ -334,9 +331,8 @@ def generate_plots(
         ax.set_xlabel("t − t_merger [M]")
         ax.set_ylabel("χ = J/M²")
         ax.set_ylim(0.65, 0.72)
-        ax.legend(loc="center right")
+        ax.legend(loc="upper right")
         ax.grid(alpha=0.3)
 
-        fig.tight_layout()
-        fig.savefig(output_dir / "ringdown_aligned.png", dpi=120)
+        _save(fig, output_dir / "ringdown_aligned.png", revision)
         plt.close(fig)

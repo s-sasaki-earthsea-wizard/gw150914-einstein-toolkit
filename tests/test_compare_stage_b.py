@@ -226,3 +226,38 @@ class TestSanityZenodoVsZenodo:
             "n_orbit", "psi4_pre_merger_amplitude",
         }
         assert set(report["checks"].keys()) == expected_checks
+
+
+# ============================================================================
+# 図の出典と版
+# ============================================================================
+class TestPlotsCarryTheCredit:
+    def test_every_plot_is_saved_with_the_n28_credit_and_the_report_revision(
+        self, zenodo_base: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        pytest.importorskip("matplotlib")
+        from scripts.analyze import _figcredit, plot_stage_b
+
+        assert plot_stage_b._save is _figcredit.save_with_credit
+        # 脚注なしで保存する経路が無いこと (新しい図を足すときも _save を通す)
+        assert "savefig" not in Path(plot_stage_b.__file__).read_text()
+
+        saved: list[tuple[str, str]] = []
+        monkeypatch.setattr(compare_stage_b, "git_revision", lambda: "0123456789ab")
+        monkeypatch.setattr(plot_stage_b, "_save",
+                            lambda fig, path, revision: saved.append((Path(path).name, revision)))
+        out = tmp_path / "pass_fail.json"
+        assert compare_stage_b.main(["--n16-dir", str(zenodo_base), "--n28-dir", str(zenodo_base),
+                               "--output", str(out), "--plot-dir", str(tmp_path / "plots")]) == 0
+        assert json.loads(out.read_text())["revision"] == "0123456789ab"
+        assert sorted(saved) == [(name, "0123456789ab") for name in sorted([
+            "orbit_trajectory.png",
+            "orbit_separation.png",
+            "orbit_separation_aligned.png",
+            "horizon_mass_common.png",
+            "chi_common.png",
+            "ringdown_aligned.png",
+            "psi4_22_re.png",
+            "psi4_22_amplitude.png",
+            "psi4_22_amplitude_aligned.png",
+        ])]
