@@ -3,7 +3,7 @@
 # GW150914 Einstein Toolkit 環境
 # =================================================================
 # 起動方法:
-#   make docker-build   # 初回ビルド (60〜120分、Kruskal をソースビルド)
+#   make docker-build   # 初回ビルド (16 コアで約 20 分、Kruskal をソースビルド)
 #   make docker-up      # バックグラウンド起動 (Jupyter Lab)
 #   make docker-shell   # コンテナ内 bash
 #   make docker-down    # 停止

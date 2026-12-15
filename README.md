@@ -65,7 +65,7 @@ and accept the following compromises:
 - Linux host (e.g. Ubuntu 24.04)
 - Docker 29.x or newer + Docker Compose v2 or newer
 - 16 CPU cores / 93 GiB RAM / **150 GB+ free SSD** recommended
-  (image is 5–8 GB; build intermediates and run output add up)
+  (image is about 16 GB; build intermediates and run output add up)
 - Host user belongs to the `docker` group (so `docker` works without `sudo`)
 
 ## Installation
@@ -93,9 +93,11 @@ Main settings:
 
 ### 2. Build the Docker image
 
-⚠️ **The first build takes 60–120 minutes** because the Einstein Toolkit
-Kruskal release is built from source, including AMReX, ADIOS2 and the
-other auxiliary libraries.
+⚠️ **The first build takes about 20 minutes on a 16-core machine**
+(measured with `MAKE_PARALLEL=8`), because the Einstein Toolkit Kruskal
+release is built from source, including AMReX, ADIOS2 and the other
+auxiliary libraries. A slow network makes it longer; if a download
+step fails, run the build again.
 
 ```bash
 make docker-build      # host UID/GID is detected automatically

@@ -63,7 +63,7 @@ Einstein Toolkit を用いた、重力波イベント **GW150914**（連星ブ�
 - Linux ホスト (Ubuntu 24.04 等)
 - Docker 29.x 以降 + Docker Compose v2 以降
 - 16 CPU コア / 93 GiB RAM / SSD 空き **150 GB 以上推奨**
-  （イメージ 5〜8 GB + ビルド中間生成物 + 出力データ）
+  （イメージ約 16 GB + ビルド中間生成物 + 出力データ）
 - ホストユーザが `docker` グループに所属している（`sudo` なしで `docker` 実行可能）
 
 ## インストール方法
@@ -91,8 +91,10 @@ $EDITOR .env
 
 ### 2. Docker イメージのビルド
 
-⚠️ **初回ビルドは 60〜120 分かかります**（Einstein Toolkit Kruskal release を
-ソースからビルドし、AMReX / ADIOS2 等の追加ライブラリも含めるため）。
+⚠️ **初回ビルドは 16 コアで約 20 分かかります**（`MAKE_PARALLEL=8` での実測。
+Einstein Toolkit Kruskal release をソースからビルドし、AMReX / ADIOS2 等の
+追加ライブラリも含めるため）。ネットワークが遅いと延びます。取得の段で
+失敗したら、ビルドをやり直してください。
 
 ```bash
 make docker-build      # ホスト UID/GID は自動検出される
