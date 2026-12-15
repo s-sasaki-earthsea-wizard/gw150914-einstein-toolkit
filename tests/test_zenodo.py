@@ -845,8 +845,14 @@ def test_publish_refuses_a_package_built_with_uncommitted_changes(tmp_path: Path
     assert not fake.deps[100]["submitted"]
 
 
-@pytest.mark.parametrize("reports", [{"a": HEAD[:12], "b": "fffffff"}, {"a": HEAD[:12] + "-dirty"},
-                                     {"a": "unknown"}, {"a": ""}, {}, None])
+N28_JSON, LIGO_JSON = "reports/n28-comparison/pass_fail.json", "reports/ligo-comparison/ligo_comparison.json"
+
+
+@pytest.mark.parametrize("reports", [
+    {N28_JSON: HEAD[:12], LIGO_JSON: "fffffff"}, {N28_JSON: HEAD[:12] + "-dirty", LIGO_JSON: HEAD[:12]},
+    {N28_JSON: "unknown", LIGO_JSON: HEAD[:12]}, {N28_JSON: "", LIGO_JSON: HEAD[:12]},
+    {N28_JSON: HEAD[:12]}, {LIGO_JSON: HEAD[:12]},  # 片方のレポートが記録されていない
+    {N28_JSON: HEAD[:12], LIGO_JSON: HEAD[:12], "reports/other.json": HEAD[:12]}, {}, None])
 def test_publish_refuses_reports_from_another_revision(tmp_path: Path, reports: Any) -> None:
     pkg = _build_package(tmp_path / "pkg", reports=reports)  # 作業ツリーはクリーンでも --allow-dirty で梱包した
     fake = FakeZenodo()
@@ -855,6 +861,12 @@ def test_publish_refuses_reports_from_another_revision(tmp_path: Path, reports: 
     with pytest.raises(up.ZenodoError, match="reports were not all generated"):
         _publish(fake, state, pkg)
     assert not fake.deps[100]["submitted"]
+
+
+def test_publish_expects_the_reports_build_package_records() -> None:
+    recorded = {f"reports/n28-comparison/{n}" for n in bp.N28_REPORT_FILES if n.endswith(".json")}
+    recorded |= {f"reports/ligo-comparison/{n}" for n in bp.LIGO_REPORT_FILES if n.endswith(".json")}
+    assert up.REPORT_JSONS == recorded
 
 
 @pytest.mark.parametrize("change", ["inner_readme", "no_revision", "not_xz"])

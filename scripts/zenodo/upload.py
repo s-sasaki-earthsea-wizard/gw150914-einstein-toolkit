@@ -53,6 +53,9 @@ SUMMED_FILES = (ARCHIVE, "README.md")  # SHA256SUMS が覆うファイル
 # 手元の metadata.json に無くても、サーバーが自分で付けるので許すキー。
 # これ以外のキーがサーバー側だけにあれば、UI で足されたものとして止める (contributors など)
 SERVER_ADDED_KEYS = frozenset({"doi", "imprint_publisher", "prereserve_doi", "publication_date"})
+# build_package が PROVENANCE.json の report_revisions に記録するレポート (両方そろっていること)
+REPORT_JSONS = frozenset({"reports/n28-comparison/pass_fail.json",
+                          "reports/ligo-comparison/ligo_comparison.json"})
 USER_AGENT = "gw150914-zenodo-upload/1.0"
 TIMEOUT_S = 120
 UPLOAD_TIMEOUT_S = 3600
@@ -442,7 +445,7 @@ def publish(client: ZenodoClient, env: str, state_path: Path, package_dir: Path,
         raise ZenodoError("refusing to publish a package built with uncommitted changes (--allow-dirty)")
     # --allow-dirty なら作業ツリーがクリーンでも、別の版や dirty のレポートが入りうる
     reports = packaging.get("report_revisions")
-    if not isinstance(reports, dict) or not reports or not all(
+    if not isinstance(reports, dict) or set(reports) != REPORT_JSONS or not all(
             isinstance(v, str) and len(v) >= 7 and packaging["revision"].startswith(v) for v in reports.values()):
         raise ZenodoError(f"refusing to publish: the reports were not all generated at the packaging revision "
                           f"{packaging['revision'][:12]}: {reports}")
