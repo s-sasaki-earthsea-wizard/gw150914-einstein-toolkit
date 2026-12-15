@@ -11,8 +11,9 @@ include .env
 export
 endif
 
-# 出力先のデフォルト (.env 未設定時に使われる)。
+# 出力先と checkpoint 先のデフォルト (.env 未設定時に使われる。docker-compose.yml と同じ値)。
 SIM_OUTPUT_DIR ?= $(HOME)/gw150914-output
+SIM_CHECKPOINT_DIR ?= $(HOME)/gw150914-checkpoints
 
 # ホスト UID/GID を自動検出 (.env で上書き可能)。
 USER_UID ?= $(shell id -u)
@@ -26,10 +27,12 @@ BUILD_ARGS := \
 	--build-arg MAKE_PARALLEL=$(MAKE_PARALLEL)
 
 .PHONY: docker-setup
-docker-setup: ## 初回セットアップ（.env 生成 + 出力ディレクトリ作成）
+docker-setup: ## 初回セットアップ（.env 生成 + 出力・checkpoint ディレクトリ作成）
 	@test -f .env || (cp .env.example .env && echo ".env を .env.example から作成しました")
-	@mkdir -p $(SIM_OUTPUT_DIR)
+	@# bind mount 先が無いと Docker が root 所有で作り、コンテナの etuser が書けなくなる
+	@mkdir -p $(SIM_OUTPUT_DIR) $(SIM_CHECKPOINT_DIR)
 	@echo "出力ディレクトリ: $(SIM_OUTPUT_DIR)"
+	@echo "checkpoint 先   : $(SIM_CHECKPOINT_DIR)"
 	@echo "ホスト UID/GID  : $(USER_UID)/$(USER_GID)"
 
 .PHONY: docker-build
