@@ -49,3 +49,6 @@ data/GW150914_N28_zenodo/extracted
 
 # GWOSC GW150914 公開データ (CC BY 4.0, make fetch-gwosc で取得)
 data/gwosc/GW150914/download
+
+# Zenodo 公開パッケージとドラフトの記録 (make zenodo-package / zenodo-draft)
+dist/
