@@ -23,11 +23,12 @@ The parameter file is the gallery's `GW150914.rpar` ([Bitbucket, commit `aef5165
 | `N` (rpar placeholder) | 28 in the official run | 16 | resolution |
 | `Coordinates::sphere_inner_radius` | 51.40 M (computed by the rpar) | 85.66 M | grid layout |
 | `IOScalar::outScalar_vars` / `outScalar_reductions` | memory only | adds the Hamiltonian and momentum constraints, with `norm2` and `norm_inf` | output only |
-| `IO::checkpoint_*` | defaults | every 2 h of wall time, keep 2 | none (the run was never restarted) |
+| `IO::checkpoint_dir`, `IO::recover_dir`, other `IO::checkpoint_*` | `../checkpoints`; the others at their defaults | `../checkpoints/gw150914-n16-stage-c`; every 2 h of wall time, keep 2 | none (the run was never restarted) |
 
 With the official `sphere_inner_radius`, the run aborts at N=16.
 At this resolution the buffer zones of the refined Carpet levels reach the boundary between the Cartesian patch and the spherical patches, and Interpolate2 stops the run.
-The inner patch was therefore enlarged to a target of 77.14 M, rounded up to the next multiple of the rpar grid step (4 h0 = 8.566 M) as the Coordinates thorn requires, giving 85.66 M.
+The inner patch was therefore enlarged to a target of 77.14 M and rounded up, the way the rpar rounds its own value, to a multiple of 4 h0 = 8.566 M, giving 85.66 M.
+(The Coordinates thorn itself requires only a multiple of h0/2 = 1.07 M.)
 So this is not the official parameter file simply run at N=16.
 
 `PROVENANCE.json` lists every change and the values of the rpar placeholders.
@@ -44,9 +45,10 @@ So this is not the official parameter file simply run at N=16.
 | Wall time | 84 h 42 min, including the TwoPunctures initial data |
 | Peak memory | 29.71 GiB (container memory from `docker stats`, sampled about every 31 s) |
 | Run dates | 2026-12-11 21:29 UTC → 2026-12-15 10:12 UTC |
+| Launched from | this repository at commit `ede3e94`, with `make resume-gw150914-n16-stage-c` |
 
 The gallery reports 128 MPI processes for the official N=28 run ([gallery page](https://einsteintoolkit.org/gallery/bbh/index.html)).
-On this machine, test runs at N=28 with 2 or 4 MPI processes hit the 80 GiB limit while computing the initial data, and 1 process × 16 threads did not (43 GiB).
+On this machine, in N=28 tests that computed only the initial data, the 2- and 4-process configurations reached the 80 GiB limit, and the 1-process, 16-thread test completed with a 43 GiB peak.
 This run kept 1 process × 16 threads.
 
 ## Contents
@@ -64,7 +66,7 @@ GW150914_16/
 
 | File | Content |
 | --- | --- |
-| `BH_diagnostics.ah1.gp`, `BH_diagnostics.ah2.gp` | Apparent horizons of the two black holes (AHFinderDirect); after the merger both follow the common horizon (see Known limitations) |
+| `BH_diagnostics.ah1.gp`, `BH_diagnostics.ah2.gp` | Apparent horizons of the two black holes (AHFinderDirect); from t = 936.7 M on, both follow the common horizon (see Known limitations) |
 | `BH_diagnostics.ah3.gp` | Common apparent horizon, from its first detection at t = 925.145 M |
 | `quasilocalmeasures-qlm_scalars..asc` | Quasi-local mass and spin of the horizons (QuasiLocalMeasures) |
 | `puncturetracker-pt_loc..asc` | Puncture positions |
@@ -78,7 +80,7 @@ GW150914_16/
 
 Column descriptions are in the header of each ASCII file.
 Units are geometric with M = m1 + m2 = 1.
-In the LIGO comparison below, M corresponds to a detector-frame total mass of 72.2 M☉, so 1 M ≈ 0.356 ms.
+In the LIGO comparison below, M corresponds to a detector-frame total mass of 72.16 M☉, so 1 M ≈ 0.355 ms.
 
 Files that also exist in the official N=28 record keep the same names.
 The N=28 record has no constraint output, and its common-horizon file `BH_diagnostics.ah3.gp` appears only in the later restart segments.
@@ -129,17 +131,18 @@ The (2, ±2) modes of the strain at r = 500 M, obtained from ψ4 by fixed-freque
 | PRL 116, 061102 Fig. 1 data (35–350 Hz) | 0.75 | 0.72 | 0.75 | 0.72 |
 
 The amplitude is fitted, not predicted.
-At this level of comparison, N=16 and N=28 cannot be told apart.
+With time, amplitude and phase fitted separately in each detector, N=16 and N=28 give the same R² to two decimal places; the fit absorbs the 2.94 % difference in merger time.
+Whether the data could distinguish the two waveforms was not studied.
 
 ## Known limitations
 
 - The resolution is low. The merger comes 2.94 % later than in the N=28 run.
-- After the ringdown, \|ψ4₂₂\| at r = 100 M levels off around 10⁻⁶ in this run, while in the N=28 run it keeps falling below 10⁻⁷ (`reports/n28-comparison/plots/psi4_22_amplitude.png`). The cause has not been investigated.
+- From t = 1200 M to 1700 M, \|ψ4₂₂\| at r = 100 M no longer decays in either run. Its median over 100 M windows is 3–5 × 10⁻⁷ in this run (single samples up to 1.3 × 10⁻⁶) and 4–6 × 10⁻⁸ in the N=28 run, 6–11 times lower (`reports/n28-comparison/plots/psi4_22_amplitude.png`). The cause has not been investigated.
 - ψ4 is extracted at finite radii and not extrapolated to infinity.
-- After the merger, the finders for the two individual horizons converge to the common horizon, so from then on `ah1` and `ah2` repeat `ah3`. The common horizon is searched for only from iteration 212515 (t ≈ 800 M) and first found at 925.145 M.
+- The common horizon is searched for only from iteration 212515 (t ≈ 800 M) and first found at 925.145 M. At that time `ah1` and `ah2` are still the individual horizons, with centroids 0.44 M and 0.59 M from that of `ah3`. From t = 936.709 M on, at every output time shared with `ah3`, their centroids agree with it to 1.5 × 10⁻⁶ M and their irreducible masses to 1.4 × 10⁻⁷ M, so `ah1` and `ah2` no longer describe the individual black holes.
 - Between the merger and t = 1700 M, the centroid of the common horizon moves by 2.83 M in this run, against 0.31 M in the N=28 run. The cause has not been investigated.
 - The peak memory comes from samples about 31 s apart, so shorter peaks may be missed.
-- No convergence study: only two resolutions exist.
+- No convergence study. This dataset compares two runs that differ in resolution, in the size of the inner patch and in software version (Cactus 4.18.0 here, 4.3.0 in the N=28 run); such a pair cannot give a convergence order.
 
 ## Not included
 
@@ -155,15 +158,29 @@ At this level of comparison, N=16 and N=28 cannot be told apart.
 
 Code: <https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit>, tag `dataset-n16-v1.0.0`.
 
+To run the simulation again:
+
 ```bash
-make docker-build                     # build the Einstein Toolkit image (about 20 min on 16 cores)
+make docker-build                     # build the Einstein Toolkit image (about 20 min on 16 cores);
+                                      # also creates the output and checkpoint directories on the host
 make docker-up
 make fetch-parfile                    # fetch GW150914.rpar and check its sha256
 make resume-gw150914-n16-stage-c      # N=16, 0 -> 1700 M; starts from initial data when no checkpoint exists
 ```
 
 The run in this dataset was started with the last command, with no checkpoint present.
-The comparisons and this package are produced with `make zenodo-reports` and `make zenodo-package`.
+A new run writes to `gw150914-n16-stage-c/` in the output directory, and its logs go to `_logs/` with the start time in their names.
+
+To compare a run with the N=28 data and with LIGO:
+
+```bash
+make fetch-zenodo-n28 extract-zenodo-n28 fetch-gwosc
+make zenodo-reports ZENODO_RUN_DIR=<output directory of the run> ZENODO_REPORT_DIR=reports/<new name>
+```
+
+`make zenodo-package` rebuilds this package; its defaults are this run's output directory and logs.
+Packaging another run also needs that run's logs and its own `run-info.json`.
+The archive is byte-identical when rebuilt with the same Python and xz library (`PROVENANCE.json` records the Python version).
 See the repository README for details.
 
 ## How to cite
@@ -191,8 +208,6 @@ The comparison reports include values and curves derived from other people's dat
 Acknowledgement, as requested by GWOSC:
 
 > This research has made use of data or software obtained from the Gravitational Wave Open Science Center (gwosc.org), a service of the LIGO Scientific Collaboration, the Virgo Collaboration, and KAGRA. This material is based upon work supported by NSF's LIGO Laboratory which is a major facility fully funded by the National Science Foundation, as well as the Science and Technology Facilities Council (STFC) of the United Kingdom, the Max-Planck-Society (MPS), and the State of Niedersachsen/Germany for support of the construction of Advanced LIGO and construction and operation of the GEO600 detector. Additional support for Advanced LIGO was provided by the Australian Research Council. Virgo is funded, through the European Gravitational Observatory (EGO), by the French Centre National de Recherche Scientifique (CNRS), the Italian Istituto Nazionale di Fisica Nucleare (INFN) and the Dutch Nikhef, with contributions by institutions from Belgium, Germany, Greece, Hungary, Ireland, Japan, Monaco, Poland, Portugal, Spain. KAGRA is supported by Ministry of Education, Culture, Sports, Science and Technology (MEXT), Japan Society for the Promotion of Science (JSPS) in Japan; National Research Foundation (NRF) and Ministry of Science and ICT (MSIT) in Korea; Academia Sinica (AS) and National Science and Technology Council (NSTC) in Taiwan.
->
-> The LIGO Laboratory is supported by the National Science Foundation and operated jointly by Caltech and MIT. Any opinions, findings and conclusions or recommendations expressed in this material do not necessarily reflect the views of the National Science Foundation.
 
 The Einstein Toolkit itself is not redistributed here; its thorns carry their own licences.
 

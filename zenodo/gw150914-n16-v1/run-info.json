@@ -30,7 +30,9 @@
     "mpi_processes": 1,
     "omp_threads": 16,
     "cpu": "Intel(R) Core(TM) Ultra 9 285H, 16 cores, 1 thread per core",
-    "container": "Docker, cpuset 0-15, memory limit 80 GiB, shm 4 GiB"
+    "container": "Docker, cpuset 0-15, memory limit 80 GiB, shm 4 GiB",
+    "launch_command": "make resume-gw150914-n16-stage-c (no checkpoint present, so it started from initial data)",
+    "repository_revision_at_launch": "ede3e9475c0df393c88899d2df3dc43da73e500b"
   },
   "build": {
     "einstein_toolkit_release": "ET_2025_05 (\"Martin D. Kruskal\")",
@@ -40,7 +42,7 @@
     "base_image": "ubuntu:20.04",
     "compilers": "gcc / g++ / gfortran 10.5.0 (Ubuntu 10.5.0-1ubuntu1~20.04)",
     "docker_image_id": "sha256:3014b6f86ba1dc2627c9b335165b0be00d41e82f00a70c26faa65b5d9b342244",
-    "repository_commits": "thorn-commits.tsv (git HEAD of every repository GetComponents checked out)"
+    "repository_commits": "see repository_commits at the top level of PROVENANCE.json (git HEAD of every repository GetComponents checked out)"
   },
   "parameter_file": {
     "source": "https://bitbucket.org/einsteintoolkit/einsteinexamples/src/aef516562cb5bf0726b826614e2b152f02d8cffb/par/GW150914/GW150914.rpar",
@@ -58,7 +60,7 @@
         "rpar_value": "51.39692307692307",
         "used_value": "85.66153846153846",
         "effect": "physical grid layout",
-        "reason": "At N=16 the buffer zones of the refined Carpet levels reach the inter-patch boundary of the multipatch grid and Interpolate2 aborts. The inner Cartesian patch was enlarged to a target of 77.14 M and rounded up to the next multiple of the rpar grid step (4 x h0 = 8.566 M), which Coordinates requires."
+        "reason": "At N=16 the buffer zones of the refined Carpet levels reach the inter-patch boundary of the multipatch grid and Interpolate2 aborts. The inner Cartesian patch was enlarged to a target of 77.14 M and rounded up, the way the rpar rounds its own value, to a multiple of 4 x h0 = 8.566 M. The Coordinates thorn itself requires only a multiple of h0/2."
       },
       {
         "parameter": "IOScalar::outScalar_vars, IOScalar::outScalar_reductions",
