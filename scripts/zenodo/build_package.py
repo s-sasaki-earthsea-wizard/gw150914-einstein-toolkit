@@ -267,6 +267,7 @@ def _report_member(src: Path, arcname: str, run_dir: Path) -> Tuple[Member, str,
     report = json.loads(_read(src))
     # 置き換える前に、N=16 の入力がこの run 1 つだけであることを確かめる
     # (別の run のレポートや、既に置き換え済みのレポートを拾わないため)
+    aliases: List[str] = []
     if src.name in N16_INPUT_FIELDS:
         field, get, want = N16_INPUT_FIELDS[src.name]
         raw = get(report)
@@ -276,8 +277,10 @@ def _report_member(src: Path, arcname: str, run_dir: Path) -> Tuple[Member, str,
                 or Path(values[0]).resolve() != run_dir.resolve()):
             raise PackageError(f"{arcname}: the N=16 input {field} is {raw!r}, "
                                f"not only the run directory {run_dir}")
-    replacements = {str(run_dir.resolve()).rstrip("/"): f"{DATASET_DIRNAME}/output",
-                    str(run_dir).rstrip("/"): f"{DATASET_DIRNAME}/output"}
+        # symlink などの別名で記録されていても、照合した綴りのまま置き換える
+        aliases.append(values[0])
+    replacements = {p.rstrip("/"): f"{DATASET_DIRNAME}/output"
+                    for p in (str(run_dir.resolve()), str(run_dir), *aliases)}
     report, applied = rewrite_paths(report, replacements, where=f"{arcname}: ")
     for a in applied:
         a["file"] = arcname

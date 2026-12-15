@@ -276,6 +276,23 @@ def test_relative_run_path_is_rejected_even_if_it_points_at_the_run(inputs: bp.I
         bp.build(inputs, tmp_path / "out")
 
 
+def test_run_path_recorded_through_a_symlink_is_replaced(inputs: bp.Inputs, tmp_path: Path) -> None:
+    # 照合は resolve で通すので、置き換えも記録された綴りで行う (でないと後段で止まる)
+    alias = tmp_path / "alias-of-run"
+    alias.symlink_to(inputs.run_dir)
+    for path, key in ((inputs.n28_report_dir / "pass_fail.json", "n16_dir"),
+                      (inputs.ligo_report_dir / "ligo_comparison.json", "sims")):
+        data = json.loads(path.read_text())
+        data[key] = [str(alias)] if key == "n16_dir" else {"N=16": str(alias) + "/"}
+        path.write_text(json.dumps(data))
+    out = tmp_path / "out"
+    bp.build(inputs, out)
+    n28 = json.loads(_member(_archive(out), "reports/n28-comparison/pass_fail.json"))
+    ligo = json.loads(_member(_archive(out), "reports/ligo-comparison/ligo_comparison.json"))
+    assert n28["n16_dir"] == ["GW150914_16/output"]
+    assert ligo["sims"]["N=16"] == "GW150914_16/output"
+
+
 def test_uncommitted_changes_are_rejected(inputs: bp.Inputs, tmp_path: Path,
                                          monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(bp, "git_revision", lambda repo: (HEAD, True))
