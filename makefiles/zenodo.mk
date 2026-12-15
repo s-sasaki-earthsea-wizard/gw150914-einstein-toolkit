@@ -7,7 +7,9 @@
 #   2. make zenodo-package        dist/zenodo/<dataset>/ にパッケージを作る (バイト単位で再現できる)
 #   3. make zenodo-package-check  別の場所に作り直し、バイト単位で一致するか確かめる
 #   4. make zenodo-draft          ZENODO_ENV (既定 sandbox) にドラフトを作り、md5 を照合する
-#   5. make zenodo-publish CONFIRM=<deposition id>   公開する (DOI が発行され、取り消せない)
+#   5. make zenodo-status         ドラフトの照合結果と、tar.xz の sha256 を表示する
+#   6. make zenodo-publish CONFIRM=<deposition id> ARCHIVE_SHA256=<レビューした tar.xz の sha256>
+#                                 公開する (DOI が発行され、取り消せない)
 # トークンは ~/.config/zenodo/sandbox-token / token (chmod 600) から読む。
 
 ZENODO_DATASET     ?= gw150914-n16-v1
@@ -78,6 +80,7 @@ zenodo-status: ## ZENODO_ENV のドラフトの状態と、ファイル・メタ
 	$(ZENODO_UPLOAD) status $(ZENODO_METADATA_ARGS)
 
 .PHONY: zenodo-publish
-zenodo-publish: ## ドラフトを公開する (CONFIRM=<deposition id>、ファイルとメタデータが手元と一致するときだけ。DOI は取り消せない)
+zenodo-publish: ## ドラフトを公開する (CONFIRM=<deposition id> ARCHIVE_SHA256=<レビューした tar.xz の sha256>、手元と一致するときだけ。DOI は取り消せない)
 	@test -n "$(CONFIRM)" || (echo "CONFIRM=<deposition id> を指定してください (make zenodo-status で確認)" && exit 1)
-	$(ZENODO_UPLOAD) publish $(ZENODO_METADATA_ARGS) --confirm "$(CONFIRM)"
+	@test -n "$(ARCHIVE_SHA256)" || (echo "ARCHIVE_SHA256=<レビューした tar.xz の sha256> を指定してください (make zenodo-status で確認)" && exit 1)
+	$(ZENODO_UPLOAD) publish $(ZENODO_METADATA_ARGS) --confirm "$(CONFIRM)" --archive-sha256 "$(ARCHIVE_SHA256)"

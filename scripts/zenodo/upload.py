@@ -7,11 +7,17 @@
     draft    ドラフトを作る (既にあれば使い回す)、ファイルとメタデータを上げ、
              サーバーが返す md5 と大きさを手元と照合する。公開はしない
     status   ドラフトの状態と、ファイル・メタデータの照合結果を表示する
-    publish  ``--confirm <deposition id>`` が一致し、ファイルとメタデータが手元と
-             一致するときだけ公開する。公開すると DOI が発行され、取り消せない
+    publish  ``--confirm <deposition id>`` と ``--archive-sha256 <レビューした tar.xz の sha256>``
+             が一致し、ファイルとメタデータが手元と一致するときだけ公開する。
+             公開すると DOI が発行され、取り消せない
 
-どのサブコマンドも、手元の ``SHA256SUMS`` が手元の 2 ファイルと一致することと、
-state ファイルが ``--env`` と同じ環境のものであることを先に確かめる。
+どのサブコマンドも、通信の前に次を確かめる。
+
+- 手元の ``SHA256SUMS`` が手元の 2 ファイルと一致する
+- tar.xz の中の README.md が外の README.md と同じ
+- ``--metadata`` と ``--description`` が、tar.xz の PROVENANCE.json に記録された版
+  (パッケージを作った commit) のものとバイト単位で同じ
+- state ファイルが ``--env`` と同じ環境のもの
 
 Zenodo の旧 deposit API (``/api/deposit/depositions``) と bucket API (大きいファイル用)
 を使う。トークンはファイルから読み、表示もログ出力もしない。
@@ -24,7 +30,10 @@ import argparse
 import hashlib
 import json
 import os
+import re
+import subprocess
 import sys
+import tarfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 from urllib.parse import urlsplit
@@ -37,8 +46,13 @@ DEFAULT_TOKEN_FILE = {
     "sandbox": "~/.config/zenodo/sandbox-token",
     "production": "~/.config/zenodo/token",
 }
-PACKAGE_FILES = ("GW150914_16.tar.xz", "README.md", "SHA256SUMS")
-SUMMED_FILES = ("GW150914_16.tar.xz", "README.md")  # SHA256SUMS が覆うファイル
+ARCHIVE = "GW150914_16.tar.xz"
+ARCHIVE_TOP = "GW150914_16"  # tar.xz の中の最上位ディレクトリ
+PACKAGE_FILES = (ARCHIVE, "README.md", "SHA256SUMS")
+SUMMED_FILES = (ARCHIVE, "README.md")  # SHA256SUMS が覆うファイル
+# 手元の metadata.json に無くても、サーバーが自分で付けるので許すキー。
+# これ以外のキーがサーバー側だけにあれば、UI で足されたものとして止める (contributors など)
+SERVER_ADDED_KEYS = frozenset({"doi", "imprint_publisher", "prereserve_doi", "publication_date"})
 USER_AGENT = "gw150914-zenodo-upload/1.0"
 TIMEOUT_S = 120
 UPLOAD_TIMEOUT_S = 3600
@@ -226,9 +240,67 @@ def _contains(remote: Any, local: Any) -> bool:
 
 
 def compare_metadata(remote: Dict[str, Any], local: Dict[str, Any]) -> List[str]:
-    """サーバー側のメタデータが手元の ``metadata.json`` + description と一致するか (空なら一致)."""
-    return [f"metadata {key}: on the server {json.dumps(remote.get(key), ensure_ascii=False)[:200]}"
-            for key, value in local.items() if not _contains(remote.get(key), value)]
+    """サーバー側のメタデータが手元の ``metadata.json`` + description と一致するか (空なら一致).
+
+    手元にあるキーは値まで比べる。サーバー側だけにあるキーは ``SERVER_ADDED_KEYS`` だけ許す。
+    """
+    problems = [f"metadata {key}: on the server {json.dumps(remote.get(key), ensure_ascii=False)[:200]}"
+                for key, value in local.items() if not _contains(remote.get(key), value)]
+    problems += [f"metadata {key}: set on the server only "
+                 f"{json.dumps(remote[key], ensure_ascii=False)[:200]}"
+                 for key in sorted(set(remote) - set(local) - SERVER_ADDED_KEYS)]
+    return problems
+
+
+def read_packaging(package_dir: Path) -> Dict[str, Any]:
+    """tar.xz の PROVENANCE.json の ``packaging`` 節を返す.
+
+    tar.xz の中の README.md が外の README.md と違えば止める (古いパッケージとの取り違えを防ぐ)。
+    """
+    archive = package_dir / ARCHIVE
+    try:
+        with tarfile.open(archive, "r:xz") as tar:
+            prov = json.load(tar.extractfile(f"{ARCHIVE_TOP}/PROVENANCE.json"))
+            inner_readme = tar.extractfile(f"{ARCHIVE_TOP}/README.md").read()
+    except (tarfile.TarError, KeyError, OSError, AttributeError, TypeError, ValueError) as e:
+        raise ZenodoError(f"{archive}: cannot read {ARCHIVE_TOP}/PROVENANCE.json and README.md ({e})") from e
+    if inner_readme != (package_dir / "README.md").read_bytes():
+        raise ZenodoError(f"{package_dir / 'README.md'} differs from {ARCHIVE_TOP}/README.md in {archive}")
+    packaging = prov.get("packaging") if isinstance(prov, dict) else None
+    if not isinstance(packaging, dict) or not re.fullmatch(r"[0-9a-f]{40}", str(packaging.get("revision"))):
+        raise ZenodoError(f"{archive}: PROVENANCE.json has no packaging revision")
+    return packaging
+
+
+def check_sources(packaging: Dict[str, Any], paths: Sequence[Path]) -> List[str]:
+    """``paths`` が、パッケージを作った commit のものとバイト単位で同じか (空なら同じ)."""
+    rev = packaging["revision"]
+    problems = []
+    for path in paths:
+        path = path.resolve()
+        top = subprocess.run(["git", "-C", str(path.parent), "rev-parse", "--show-toplevel"],
+                             capture_output=True, text=True)
+        if top.returncode != 0:
+            problems.append(f"{path}: not in a git repository")
+            continue
+        rel = path.relative_to(Path(top.stdout.strip()).resolve()).as_posix()
+        old = subprocess.run(["git", "-C", top.stdout.strip(), "show", f"{rev}:{rel}"], capture_output=True)
+        if old.returncode != 0:
+            problems.append(f"{rel}: not found at the packaging revision {rev[:12]}")
+        elif old.stdout != path.read_bytes():
+            problems.append(f"{rel}: differs from the packaging revision {rev[:12]}; "
+                            "rerun make zenodo-package or check out that revision")
+    return problems
+
+
+def preflight(package_dir: Path, metadata_path: Path, description_path: Path) -> Dict[str, Any]:
+    """通信の前の照合。パッケージ、tar.xz の中身、メタデータの版がそろっていなければ止める."""
+    local_files(package_dir)
+    packaging = read_packaging(package_dir)
+    problems = check_sources(packaging, [metadata_path, description_path])
+    if problems:
+        raise ZenodoError("the metadata does not belong to this package: " + "; ".join(problems))
+    return packaging
 
 
 def load_state(state_path: Path, env: str) -> Dict[str, Any]:
@@ -308,9 +380,10 @@ def draft(client: ZenodoClient, env: str, state_path: Path, package_dir: Path,
     links = dep.get("links", {})
     state.update({"id": dep_id, "html": links.get("html") or links.get("latest_draft_html"),
                   "doi": dep.get("doi") or dep.get("metadata", {}).get("prereserve_doi", {}).get("doi"),
-                  "files_checked": sorted(local)})
+                  "files_checked": sorted(local), "archive_sha256": sha256_file(local[ARCHIVE])})
     save_state(state_path, state)
     log(f"[zenodo] draft {dep_id} is ready for review: {state['html']}")
+    log(f"[zenodo] {ARCHIVE} sha256 {state['archive_sha256']}")
     return state
 
 
@@ -333,6 +406,8 @@ def status(client: ZenodoClient, env: str, state_path: Path, package_dir: Path,
     dep, problems = _check_draft(client, state["id"], package_dir, metadata)
     log(f"[zenodo] deposition {dep['id']}: state={dep.get('state')} submitted={dep.get('submitted')}")
     log(f"[zenodo] title: {dep.get('metadata', {}).get('title')}")
+    log(f"[zenodo] {ARCHIVE} sha256 {sha256_file(package_dir / ARCHIVE)}, "
+        f"packaged at {read_packaging(package_dir)['revision']}")
     for p in problems:
         log(f"[zenodo] MISMATCH {p}")
     if not problems:
@@ -341,13 +416,26 @@ def status(client: ZenodoClient, env: str, state_path: Path, package_dir: Path,
 
 
 def publish(client: ZenodoClient, env: str, state_path: Path, package_dir: Path,
-            metadata: Dict[str, Any], confirm: Optional[int], log: Any = print) -> Dict[str, Any]:
-    """``confirm`` が記録したドラフトの id と一致し、ファイルとメタデータが一致するときだけ公開する."""
+            metadata: Dict[str, Any], confirm: Optional[int], archive_sha256: Optional[str],
+            log: Any = print) -> Dict[str, Any]:
+    """公開する。次がすべてそろったときだけ.
+
+    - ``confirm`` が記録したドラフトの id と一致する
+    - ``archive_sha256`` (レビューした tar.xz の sha256) が手元の tar.xz と一致する
+    - パッケージが未コミットの変更なしで作られている
+    - サーバー上のファイルとメタデータが手元と一致する
+    """
     state = load_state(state_path, env)
     if not state.get("id"):
         raise ZenodoError(f"no draft recorded in {state_path}")
     if confirm != state["id"]:
         raise ZenodoError(f"refusing to publish: pass --confirm {state['id']} to publish deposition {state['id']}")
+    actual = sha256_file(local_files(package_dir)[ARCHIVE])
+    if archive_sha256 != actual:
+        raise ZenodoError(f"refusing to publish: {ARCHIVE} is sha256 {actual}, "
+                          f"not the reviewed {archive_sha256}; pass --archive-sha256 with the reviewed hash")
+    if read_packaging(package_dir).get("uncommitted_changes") is not False:
+        raise ZenodoError("refusing to publish a package built with uncommitted changes (--allow-dirty)")
     dep, problems = _check_draft(client, state["id"], package_dir, metadata)
     if dep.get("submitted"):
         raise ZenodoError(f"deposition {state['id']} is already published")
@@ -356,8 +444,13 @@ def publish(client: ZenodoClient, env: str, state_path: Path, package_dir: Path,
     dep = client.publish(state["id"])
     state.update({"published": True, "doi": dep.get("doi"), "record_html": dep.get("links", {}).get("record_html")
                   or dep.get("links", {}).get("html")})
-    save_state(state_path, state)
+    # 公開は取り消せないので、state を書けなくても DOI は先に出しておく
     log(f"[zenodo] published {state['id']}: doi {state['doi']} {state['record_html']}")
+    try:
+        save_state(state_path, state)
+    except OSError as e:
+        raise ZenodoError(f"published {state['id']} (doi {state['doi']}) but could not record it in "
+                          f"{state_path}: {e}. Write {json.dumps(state)} there") from e
     return state
 
 
@@ -374,12 +467,14 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         c.add_argument("--description", type=Path, required=True)
         if name == "publish":
             c.add_argument("--confirm", type=int, default=None, help="the deposition id, to confirm")
+            c.add_argument("--archive-sha256", default=None, help="sha256 of the reviewed tar.xz, to confirm")
     return p.parse_args(argv)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     try:
+        preflight(args.package_dir, args.metadata, args.description)
         metadata = load_metadata(args.metadata, args.description)
         token = read_token(args.token_file or Path(DEFAULT_TOKEN_FILE[args.env]))
         client = ZenodoClient(API_BASE[args.env], token)
@@ -388,7 +483,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 0
         if args.cmd == "status":
             return status(client, args.env, args.state, args.package_dir, metadata)
-        publish(client, args.env, args.state, args.package_dir, metadata, args.confirm)
+        publish(client, args.env, args.state, args.package_dir, metadata, args.confirm, args.archive_sha256)
         return 0
     except ZenodoError as e:
         print(f"[zenodo] ERROR: {e}", file=sys.stderr)

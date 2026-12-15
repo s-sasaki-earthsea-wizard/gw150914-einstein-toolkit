@@ -414,6 +414,7 @@ class FakeZenodo:
         self.corrupt = corrupt
         self.bucket_host = bucket_host
         self.drop_on_save = drop_on_save  # 保存時に黙って落とすメタデータのキー
+        self.corrupt_silently: Optional[str] = None  # 応答の md5 は正しいが、保存した中身が違うファイル
 
     def _files(self, dep_id: int) -> List[Dict[str, Any]]:
         return [{"id": k, "filename": k, "filesize": len(v), "checksum": hashlib.md5(v).hexdigest()}
@@ -433,7 +434,8 @@ class FakeZenodo:
             data = kw["data"].read()
             if name == self.corrupt:
                 data += b"!"
-            self.deps[int(dep_id)]["files"][name] = data
+            stored = data + b"?" if name == self.corrupt_silently else data
+            self.deps[int(dep_id)]["files"][name] = stored
             return FakeResponse(201, {"key": name, "size": len(data),
                                       "checksum": "md5:" + hashlib.md5(data).hexdigest()})
         parts = path.split("/")
@@ -474,13 +476,26 @@ def _write_sums(pkg: Path) -> None:
     (pkg / "SHA256SUMS").write_text("".join(sorted(lines, key=lambda x: x.split("  ")[1])))
 
 
-@pytest.fixture
-def package(tmp_path: Path) -> Path:
-    pkg = tmp_path / "pkg"
-    for name in up.SUMMED_FILES:
-        _write(pkg / name, f"content of {name}\n")
+def _build_package(pkg: Path, readme: str = "content of README.md\n", revision: str = HEAD,
+                   uncommitted: bool = False, inner_readme: Optional[str] = None) -> Path:
+    """tar.xz (中に README.md と PROVENANCE.json) と、外の README.md、SHA256SUMS を作る."""
+    prov = json.dumps({"packaging": {"revision": revision, "uncommitted_changes": uncommitted}}).encode()
+    members = [bp.Member("PROVENANCE.json", prov),
+               bp.Member("README.md", (readme if inner_readme is None else inner_readme).encode())]
+    pkg.mkdir(parents=True, exist_ok=True)
+    (pkg / up.ARCHIVE).write_bytes(bp.tar_xz_bytes(members, 0))
+    _write(pkg / "README.md", readme)
     _write_sums(pkg)
     return pkg
+
+
+@pytest.fixture
+def package(tmp_path: Path) -> Path:
+    return _build_package(tmp_path / "pkg")
+
+
+def _sha(pkg: Path) -> str:
+    return hashlib.sha256((pkg / up.ARCHIVE).read_bytes()).hexdigest()
 
 
 def _client(fake: FakeZenodo) -> up.ZenodoClient:
@@ -496,8 +511,10 @@ def _draft(fake: FakeZenodo, state: Path, package: Path, env: str = "sandbox") -
 
 
 def _publish(fake: FakeZenodo, state: Path, package: Path, confirm: Optional[int] = 100,
-             env: str = "sandbox", meta: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    return up.publish(_client(fake), env, state, package, META if meta is None else meta, confirm, log=_quiet)
+             env: str = "sandbox", meta: Optional[Dict[str, Any]] = None,
+             archive_sha256: Optional[str] = "") -> Dict[str, Any]:
+    sha = _sha(package) if archive_sha256 == "" else archive_sha256
+    return up.publish(_client(fake), env, state, package, META if meta is None else meta, confirm, sha, log=_quiet)
 
 
 def test_draft_creates_once_and_reuses(package: Path, tmp_path: Path) -> None:
@@ -518,11 +535,11 @@ def test_draft_replaces_changed_and_stale_files(package: Path, tmp_path: Path) -
     state = tmp_path / "state.json"
     _draft(fake, state, package)
     fake.deps[100]["files"]["old.txt"] = b"stale"
-    (package / "README.md").write_text("changed\n")
-    _write_sums(package)
-    _draft(fake, state, package)
+    _build_package(package, readme="changed\n")
+    s2 = _draft(fake, state, package)
     assert sorted(fake.deps[100]["files"]) == sorted(up.PACKAGE_FILES)
     assert fake.deps[100]["files"]["README.md"] == b"changed\n"
+    assert s2["archive_sha256"] == _sha(package)
 
 
 def test_draft_detects_md5_mismatch_and_keeps_the_id(package: Path, tmp_path: Path) -> None:
@@ -533,6 +550,14 @@ def test_draft_detects_md5_mismatch_and_keeps_the_id(package: Path, tmp_path: Pa
     assert fake.deps[100]["metadata"] == {}  # 照合に失敗したらメタデータまで進まない
     fake.corrupt = None
     assert _draft(fake, state, package)["id"] == 100 and len(fake.deps) == 1  # 再実行で同じドラフトを直す
+
+
+def test_draft_lists_the_files_again_after_uploading(package: Path, tmp_path: Path) -> None:
+    fake = FakeZenodo()
+    fake.corrupt_silently = "README.md"
+    with pytest.raises(up.ZenodoError, match="files on the server do not match: README.md"):
+        _draft(fake, tmp_path / "s.json", package)
+    assert fake.deps[100]["metadata"]  # メタデータは書いたが、照合で止まる
 
 
 def test_draft_checks_what_the_server_stored(package: Path, tmp_path: Path) -> None:
@@ -638,12 +663,132 @@ def test_publish_refuses_when_server_metadata_differs(package: Path, tmp_path: P
     assert not fake.deps[100]["submitted"]
 
 
+def test_failed_state_save_after_publish_still_shows_the_doi(package: Path, tmp_path: Path,
+                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakeZenodo()
+    state = tmp_path / "state.json"
+    _draft(fake, state, package)
+    logged: List[str] = []
+
+    def fail(*_: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(up, "save_state", fail)
+    with pytest.raises(up.ZenodoError, match=r"published 100 \(doi 10\.5072/zenodo\.100\) but could not record"):
+        up.publish(_client(fake), "sandbox", state, package, META, 100, _sha(package), log=logged.append)
+    assert any("doi 10.5072/zenodo.100" in line for line in logged)
+
+
 def test_metadata_comparison_allows_server_additions() -> None:
     remote = {"title": "t", "license": {"id": "cc-by-4.0"}, "description": "<p>d</p>\n",
               "related_identifiers": [{"identifier": "10.5281/zenodo.155394", "relation": "references",
-                                       "scheme": "doi"}], "publication_date": "2026-12-15"}
+                                       "scheme": "doi"}], "publication_date": "2026-12-15",
+              "imprint_publisher": "Zenodo", "prereserve_doi": {"doi": "10.5281/zenodo.1", "recid": 1}}
     assert up.compare_metadata(remote, META) == []
     assert up.compare_metadata({**remote, "license": "cc-zero"}, META) != []
+
+
+@pytest.mark.parametrize("key,value", [("contributors", [{"name": "Someone", "type": "Editor"}]),
+                                       ("notes", "added in the UI"), ("communities", [{"identifier": "x"}])])
+def test_metadata_set_only_on_the_server_is_a_mismatch(package: Path, tmp_path: Path, key: str, value: Any) -> None:
+    fake = FakeZenodo()
+    state = tmp_path / "state.json"
+    _draft(fake, state, package)
+    fake.deps[100]["metadata"][key] = value  # 手元の metadata.json に無いキーを UI で足した
+    assert up.status(_client(fake), "sandbox", state, package, META, log=_quiet) == 1
+    with pytest.raises(up.ZenodoError, match=f"metadata {key}: set on the server only"):
+        _publish(fake, state, package)
+    assert not fake.deps[100]["submitted"]
+
+
+@pytest.mark.parametrize("sha", [None, "0" * 64])
+def test_publish_requires_the_reviewed_archive_hash(package: Path, tmp_path: Path, sha: Optional[str]) -> None:
+    fake = FakeZenodo()
+    state = tmp_path / "state.json"
+    _draft(fake, state, package)
+    with pytest.raises(up.ZenodoError, match="not the reviewed"):
+        _publish(fake, state, package, archive_sha256=sha)
+    assert not fake.deps[100]["submitted"]
+
+
+def test_publish_refuses_a_package_built_with_uncommitted_changes(tmp_path: Path) -> None:
+    pkg = _build_package(tmp_path / "pkg", uncommitted=True)
+    fake = FakeZenodo()
+    state = tmp_path / "state.json"
+    _draft(fake, state, pkg)
+    with pytest.raises(up.ZenodoError, match="uncommitted"):
+        _publish(fake, state, pkg)
+    assert not fake.deps[100]["submitted"]
+
+
+@pytest.mark.parametrize("change", ["inner_readme", "no_revision", "not_xz"])
+def test_read_packaging_rejects_mismatched_packages(tmp_path: Path, change: str) -> None:
+    pkg = tmp_path / "pkg"
+    if change == "inner_readme":
+        _build_package(pkg, inner_readme="an older README\n")
+    elif change == "no_revision":
+        _build_package(pkg, revision="abc1234")
+    else:
+        _build_package(pkg)
+        (pkg / up.ARCHIVE).write_bytes(b"not an archive")
+        _write_sums(pkg)
+    with pytest.raises(up.ZenodoError):
+        up.read_packaging(pkg)
+
+
+def _metadata_repo(tmp_path: Path) -> Dict[str, Path]:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    meta = _write(repo / "zenodo" / "metadata.json", json.dumps({"upload_type": "dataset", "creators": [{"name": "a"}],
+                                                                  **{k: v for k, v in META.items()
+                                                                     if k != "description"}}))
+    desc = _write(repo / "zenodo" / "description.html", META["description"] + "\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "metadata")
+    return {"repo": repo, "metadata": meta, "description": desc}
+
+
+def test_preflight_checks_the_metadata_against_the_packaging_revision(tmp_path: Path) -> None:
+    src = _metadata_repo(tmp_path)
+    rev = _git(src["repo"], "rev-parse", "HEAD")
+    pkg = _build_package(tmp_path / "pkg", revision=rev)
+    assert up.preflight(pkg, src["metadata"], src["description"])["revision"] == rev
+    src["description"].write_text("<p>edited after packaging</p>\n")
+    with pytest.raises(up.ZenodoError, match="description.html: differs from the packaging revision"):
+        up.preflight(pkg, src["metadata"], src["description"])
+    old = _build_package(tmp_path / "old", revision="f" * 40)
+    with pytest.raises(up.ZenodoError, match="not found at the packaging revision"):
+        up.preflight(old, src["metadata"], src["description"])
+
+
+@pytest.mark.parametrize("command", ["draft", "status", "publish"])
+def test_main_runs_the_preflight_before_any_request(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                    command: str) -> None:
+    src = _metadata_repo(tmp_path)
+    pkg = _build_package(tmp_path / "pkg", revision=_git(src["repo"], "rev-parse", "HEAD"))
+    fake = FakeZenodo()
+    monkeypatch.setattr(up, "read_token", lambda path: "TOKEN")
+    real_client = up.ZenodoClient
+    monkeypatch.setattr(up, "ZenodoClient", lambda base, token: real_client(FakeZenodo.base, token, session=fake))
+    state = tmp_path / "state.json"
+    common = ["--env", "sandbox", "--package-dir", str(pkg), "--state", str(state)]
+    files = ["--metadata", str(src["metadata"]), "--description", str(src["description"])]
+    assert up.main(common + ["draft"] + files) == 0
+    calls = len(fake.calls)
+    src["metadata"].write_text(src["metadata"].read_text().replace('"t"', '"edited"'))
+    extra = ["--confirm", "100", "--archive-sha256", _sha(pkg)] if command == "publish" else []
+    assert up.main(common + [command] + files + extra) == 1
+    assert len(fake.calls) == calls and not fake.deps[100]["submitted"]  # 何も送らない
+
+
+def test_status_shows_the_archive_hash(package: Path, tmp_path: Path) -> None:
+    fake = FakeZenodo()
+    state = tmp_path / "state.json"
+    _draft(fake, state, package)
+    logged: List[str] = []
+    assert up.status(_client(fake), "sandbox", state, package, META, log=logged.append) == 0
+    assert any(_sha(package) in line and HEAD in line for line in logged)
 
 
 def test_publish_and_record(package: Path, tmp_path: Path) -> None:
