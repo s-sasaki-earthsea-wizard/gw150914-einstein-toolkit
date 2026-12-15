@@ -126,6 +126,17 @@ restart segment 構成。Stage A 比較は output-0000 = 0–246 M で完結。
 - **ベースイメージ**: `ubuntu:20.04`（公式 jupyter-et 準拠、Singularity 互換性のため）
 - **ETバージョン**: **Kruskal release = `ET_2025_05`**（リリース 2025-05-29）
 - **入手経路**: GetComponents (CRL) + thornlist 経由で公式 Bitbucket からチェックアウト
+- **GetComponents の取得** (Issue #30): TLS 検証を有効にし、取得物を固定する
+  - 上流の手順 (ET のダウンロードページ、jupyter-et の `build-cactus-tarball.sh`) は
+    `curl -k` だが、本 repo では付けない。GetComponents はこの後の全 thorn の
+    チェックアウトを行うので、ここが差し替えられるとビルド全体を信用できない
+  - CRL の `ET_2025_05` は tag ではなく branch なので、head の commit SHA
+    (`CRL_COMMIT`、Dockerfile の `ARG`) に固定する
+  - sha256 は `docker/GetComponents.sha256` (sidecar) で `sha256sum -c` する。
+    `CRL_COMMIT` を変えたら sidecar も取り直す
+  - 範囲外: 追加ライブラリの tarball (`wget`) と pip は TLS 検証つきだが sha256 は照合して
+    いない。thornlist と各 thorn は `ET_2025_05` の branch を追うので、ビルドした時期で
+    中身が変わりうる
 - **ビルドツール**: SimFactory の `sim setup-silent` + `sim build`
 
 ### MPI 実行戦略
@@ -179,9 +190,14 @@ CarpetX 系を含めた完全構成:
 
 ### ビルド・実行コスト見積もり
 
-- 初回 `make docker-build`: **60〜120 分**（GetComponents + 並列コンパイル）
-- 再ビルド（レイヤーキャッシュ利用時）: 10〜20 分
-- 最終イメージサイズ: **5〜8 GB** 目安
+- キャッシュ無しのフルビルド: **約 20 分** (16 コア、`MAKE_PARALLEL=8`)
+  - 実測: 2026-12-12 の `make docker-build` 19m38s、2026-12-15 の `make docker-rebuild` 19m57s
+  - 内訳 (12-15): apt 171 s、追加ライブラリ計 約 5 分、GetComponents 40 s、
+    ET 本体のコンパイル (`sim build`) 498 s、イメージの書き出し 154 s
+  - ネットワークに左右される。2026-12-15 の 1 回目は apt に 26 分かかり、CMake の
+    `wget` がネットワーク障害 (exit 4) で失敗した。やり直しで通った
+- GetComponents 以降だけやり直す場合: 上の内訳から約 12 分
+- 最終イメージサイズ: **約 16 GB** (`docker images` の表示)
 
 ## Phase 2 メモ (パラメータファイル取得・テスト基盤)
 

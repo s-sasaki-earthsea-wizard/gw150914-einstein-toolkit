@@ -36,7 +36,7 @@ docker-setup: ## 初回セットアップ（.env 生成 + 出力・checkpoint �
 	@echo "ホスト UID/GID  : $(USER_UID)/$(USER_GID)"
 
 .PHONY: docker-build
-docker-build: docker-setup ## Docker イメージをビルド（初回 60〜120 分）
+docker-build: docker-setup ## Docker イメージをビルド（初回は 16 コアで約 20 分）
 	$(COMPOSE) build $(BUILD_ARGS)
 
 .PHONY: docker-rebuild
