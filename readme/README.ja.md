@@ -279,6 +279,28 @@ make compare-stage-c
 各ターゲットは pass/fail JSON + 6〜9 種類の overlay plot を `reports/stage_{a,b,c}/`
 配下に出力する。Docker 不要のホスト実行版 (`compare-stage-{a,b,c}-host`) もある。
 
+### Phase 6: LIGO 観測データとの比較
+
+LIGO による GW150914 の観測結果と比較する
+([Issue #27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27))。
+(A) q, χ_eff, M_f/M, χ_f を GWTC-1 の中央値・90% 信用区間と比べ、
+(B) NR 波形を白色化した H1/L1 strain と PRL Fig.1 のデータに、時刻・振幅・位相で
+フィットして重ねる。振幅の一致は予言ではなくフィットの結果。
+
+```bash
+# 任意: 重いデータを別ディスク (NAS など) に置く。fetch の前に実行する
+make data-links DATA_STORE=/path/to/store
+
+make fetch-gwosc                                  # GWOSC strain、PRL Fig.1 データ、event JSON
+make fetch-zenodo-n28 && make extract-zenodo-n28  # Zenodo N=28 reference
+
+make compare-ligo-n28-host                        # N=28 のみ (パイプライン確認用)
+make compare-ligo-host SIM_N16_LIGO_DIRS=<N=16 の run ディレクトリ>
+```
+
+出力は `reports/ligo/` に `ligo_comparison.json`、`parameters.md`、図 4 枚。
+`make ligo-figures` で図と表を git 管理の [`docs/figures/phase6/`](../docs/figures/phase6/) にコピーする。
+
 ## 進捗状況
 
 | Phase | 内容 | 状態 |
@@ -295,6 +317,7 @@ make compare-stage-c
 | 3c-4 | Stage C run (1000 → 1700 M, +27.9h) ([#3](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/3)) | ✅ 完了 (27h54m, 1700.01 M, peak 22.79 GiB) |
 | 4 | 軌道・波形の抽出とプロット + Zenodo N=28 比較 ([#4](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/4)) | ✅ 完了 (Stage A/B/C 全 overall_pass=True、ψ4 peak amplitude -1.79% / peak time -0.28 M) |
 | 5 | 3D 可視化（オプション, [#5](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/5)) | 未着手 |
+| 6 | LIGO 観測データとの比較 ([#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27)) | ✅ 完了 (N=16 を 0 → 1700 M まで 1 回の起動で通し実行、84h42m。χ_eff・χ_f は LIGO の 90% 区間内、PRL Fig.1 データへのフィット R² 0.75 / 0.72 で N=28 と同じ) |
 
 ## 参考資料
 
@@ -305,6 +328,49 @@ make compare-stage-c
 - GW150914 パラメータファイル:
   <https://bitbucket.org/einsteintoolkit/einsteinexamples/raw/master/par/GW150914/GW150914.rpar>
 - **Zenodo 公式 N=28 診断データ** (Phase 4 比較用): <https://doi.org/10.5281/zenodo.155394>
+
+## データのクレジット
+
+- **GWOSC** (Phase 6): GW150914 の strain、PRL 116, 061102 Fig.1 のデータ、
+  GWTC-1 のパラメータ推定値を
+  [Gravitational Wave Open Science Center](https://gwosc.org/events/GW150914/)
+  から [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) で取得して使っている。
+  データ自体は改変していない。`reports/ligo/` の図は、本リポジトリのスクリプトで
+  白色化または帯域通過したもの。
+  引用文献: R. Abbott et al. (LIGO Scientific Collaboration and Virgo
+  Collaboration), "Open data from the first and second observing runs of
+  Advanced LIGO and Advanced Virgo", SoftwareX 13 (2021) 100658,
+  <https://doi.org/10.1016/j.softx.2021.100658>。
+  GWOSC が求める謝辞 (<https://gwosc.org/acknowledgement/>、原文のまま):
+
+> This research has made use of data or software obtained from the
+> Gravitational Wave Open Science Center (gwosc.org), a service of
+> the LIGO Scientific Collaboration, the Virgo Collaboration, and
+> KAGRA. This material is based upon work supported by NSF's LIGO
+> Laboratory which is a major facility fully funded by the National
+> Science Foundation, as well as the Science and Technology
+> Facilities Council (STFC) of the United Kingdom, the
+> Max-Planck-Society (MPS), and the State of Niedersachsen/Germany
+> for support of the construction of Advanced LIGO and construction
+> and operation of the GEO600 detector. Additional support for Advanced
+> LIGO was provided by the Australian Research Council. Virgo is funded,
+> through the European Gravitational Observatory (EGO), by the French
+> Centre National de Recherche Scientifique (CNRS), the Italian Istituto
+> Nazionale di Fisica Nucleare (INFN) and the Dutch Nikhef, with
+> contributions by institutions from Belgium, Germany, Greece,
+> Hungary, Ireland, Japan, Monaco, Poland, Portugal, Spain. KAGRA
+> is supported by Ministry of Education, Culture, Sports, Science
+> and Technology (MEXT), Japan Society for the Promotion of Science
+> (JSPS) in Japan; National Research Foundation (NRF) and Ministry
+> of Science and ICT (MSIT) in Korea; Academia Sinica (AS) and
+> National Science and Technology Council (NSTC) in Taiwan.
+>
+> The LIGO Laboratory is supported by the National Science Foundation and
+> operated jointly by Caltech and MIT. Any opinions, findings and conclusions
+> or recommendations expressed in this material do not necessarily reflect the
+> views of the National Science Foundation.
+
+- **Zenodo N=28 reference** (Phase 4, 6): <https://doi.org/10.5281/zenodo.155394>
 
 ## ライセンス
 

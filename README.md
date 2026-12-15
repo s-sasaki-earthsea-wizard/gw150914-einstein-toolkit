@@ -292,6 +292,30 @@ Each target writes a pass/fail JSON plus 6–9 overlay plots to
 `reports/stage_{a,b,c}/`. Docker-free host variants
 (`compare-stage-{a,b,c}-host`) are also available.
 
+### Phase 6: comparison with LIGO observations
+
+Compares the simulation with the LIGO observation of GW150914
+([Issue #27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27)):
+(A) q, χ_eff, M_f/M and χ_f against the GWTC-1 medians and 90% credible
+intervals, and (B) the NR waveform fitted in time, amplitude and phase to
+the whitened H1/L1 strain and to the PRL Fig. 1 data.
+The amplitude match is a fit, not a prediction.
+
+```bash
+# Optional: keep heavy data on another disk (e.g. a NAS); run before fetching
+make data-links DATA_STORE=/path/to/store
+
+make fetch-gwosc                                  # GWOSC strain, PRL Fig. 1 data, event JSON
+make fetch-zenodo-n28 && make extract-zenodo-n28  # Zenodo N=28 reference
+
+make compare-ligo-n28-host                        # N=28 only (pipeline check)
+make compare-ligo-host SIM_N16_LIGO_DIRS=<N=16 run dir(s)>
+```
+
+Outputs go to `reports/ligo/`: `ligo_comparison.json`, `parameters.md`
+and four plots. `make ligo-figures` copies the plots and the table to
+[`docs/figures/phase6/`](docs/figures/phase6/), which is versioned.
+
 ## Project status
 
 | Phase | Topic | Status |
@@ -308,6 +332,7 @@ Each target writes a pass/fail JSON plus 6–9 overlay plots to
 | 3c-4 | Stage C run (1000 → 1700 M, +27.9 h) ([#3](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/3)) | ✅ Done (27h54m, 1700.01 M, peak 22.79 GiB) |
 | 4 | Orbit/waveform extraction + Zenodo N=28 comparison ([#4](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/4)) | ✅ Done (Stage A/B/C all overall_pass=True; ψ4 peak amplitude -1.79% / peak time -0.28 M) |
 | 5 | 3D visualisation (optional, [#5](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/5)) | Not started |
+| 6 | Comparison with LIGO observations ([#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27)) | ✅ Done (N=16 full run 0 → 1700 M in one launch, 84h42m; χ_eff and χ_f within LIGO's 90% intervals; fit R² 0.75 / 0.72 against the PRL Fig. 1 data, same as N=28) |
 
 ## References
 
@@ -319,6 +344,50 @@ Each target writes a pass/fail JSON plus 6–9 overlay plots to
   <https://bitbucket.org/einsteintoolkit/einsteinexamples/raw/master/par/GW150914/GW150914.rpar>
 - **Zenodo official N=28 diagnostic data** (Phase 4 comparison reference):
   <https://doi.org/10.5281/zenodo.155394>
+
+## Data credits
+
+- **GWOSC** (Phase 6): strain data, PRL 116, 061102 Fig. 1 data and GWTC-1
+  parameter estimates for GW150914, obtained from the
+  [Gravitational Wave Open Science Center](https://gwosc.org/events/GW150914/)
+  under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  The data are used unmodified; the plots in `reports/ligo/` show
+  whitened or band-passed versions made by this repository's scripts.
+  Reference: R. Abbott et al. (LIGO Scientific Collaboration and Virgo
+  Collaboration), "Open data from the first and second observing runs of
+  Advanced LIGO and Advanced Virgo", SoftwareX 13 (2021) 100658,
+  <https://doi.org/10.1016/j.softx.2021.100658>.
+  Acknowledgement, as requested by GWOSC
+  (<https://gwosc.org/acknowledgement/>):
+
+> This research has made use of data or software obtained from the
+> Gravitational Wave Open Science Center (gwosc.org), a service of
+> the LIGO Scientific Collaboration, the Virgo Collaboration, and
+> KAGRA. This material is based upon work supported by NSF's LIGO
+> Laboratory which is a major facility fully funded by the National
+> Science Foundation, as well as the Science and Technology
+> Facilities Council (STFC) of the United Kingdom, the
+> Max-Planck-Society (MPS), and the State of Niedersachsen/Germany
+> for support of the construction of Advanced LIGO and construction
+> and operation of the GEO600 detector. Additional support for Advanced
+> LIGO was provided by the Australian Research Council. Virgo is funded,
+> through the European Gravitational Observatory (EGO), by the French
+> Centre National de Recherche Scientifique (CNRS), the Italian Istituto
+> Nazionale di Fisica Nucleare (INFN) and the Dutch Nikhef, with
+> contributions by institutions from Belgium, Germany, Greece,
+> Hungary, Ireland, Japan, Monaco, Poland, Portugal, Spain. KAGRA
+> is supported by Ministry of Education, Culture, Sports, Science
+> and Technology (MEXT), Japan Society for the Promotion of Science
+> (JSPS) in Japan; National Research Foundation (NRF) and Ministry
+> of Science and ICT (MSIT) in Korea; Academia Sinica (AS) and
+> National Science and Technology Council (NSTC) in Taiwan.
+>
+> The LIGO Laboratory is supported by the National Science Foundation and
+> operated jointly by Caltech and MIT. Any opinions, findings and conclusions
+> or recommendations expressed in this material do not necessarily reflect the
+> views of the National Science Foundation.
+
+- **Zenodo N=28 reference** (Phase 4, 6): <https://doi.org/10.5281/zenodo.155394>
 
 ## License
 

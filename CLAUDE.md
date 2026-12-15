@@ -92,6 +92,8 @@
 | 3c-4 | Stage C (1000 → 1700 M, +4.7 日) | [#3](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/3) | ✅ 完了 (2026-05-01、27h54m, 1700.01 M, peak 22.79 GiB) |
 | 4 | 軌道・波形の抽出とプロット (+ Zenodo N=28 比較) | [#4](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/4) | ✅ 完了 (2026-05-01、Stage A/B/C 比較完了、Stage C overall_pass=True、ψ4 peak 含む全 7 check pass) |
 | 5 | 3D 可視化（オプション） | [#5](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/5) | 未着手 |
+| 3c-5 | N=16 通し run (0 → 1700 M、1 回の起動) | - | ✅ 完了 (2026-12-15、84h42m, 1700.013 M, peak 29.71 GiB) |
+| 6 | LIGO 観測データ (GWOSC) との比較 | [#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27) | ✅ 完了 (2026-12-15、N=16 / N=28 とも χ_eff・χ_f が 90% 区間内、Fig.1 データへのフィット R² 0.75 / 0.72) |
 
 **Phase 3 の分割方針**: 公式 GW150914.rpar は N=28 前提の grid 設計で N<28
 では crash する（Issue #9）。grid 改変と本番実行を同時に debug すると切り分けが
@@ -707,6 +709,90 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
    -0.28 M と桁違いに小さい。N=16 と N=28 で merger 時刻自体は +2.94% ズレるが、
    merger からの retarded time で揃えると ψ4 peak の到達タイミングはほぼ完全に
    一致する → 波形 morphology が解像度に依らないことの強い証拠。
+
+## Phase 6 メモ (LIGO 観測データとの比較, Issue #27)
+
+### 範囲
+
+- **A. パラメータ**: q, χ_eff, M_f/M, χ_f を GWTC-1 (GWOSC event API v3 の
+  `gwtc1_pe_GW150914`) の中央値・90% 信用区間と比較。q と M_f/M は中央値どうしの比で、
+  区間は出さない (相関があり単純に伝播できない)
+- **B. 波形**: (2, ±2) モードの NR strain を、H1/L1 ごとに時刻・振幅・位相の 3 パラメータで
+  フィットして重ねる。白色化した LOSC strain と、PRL Fig.1 の公開データ (35–350 Hz) の 2 通り
+- マッチドフィルタの match / SNR (C) とフル PE は対象外 (Syota さん判断、2026-12-12)
+
+### 設計の要点
+
+- **振幅はフィット** (予言ではない)。(2, ±2) だけなら検出器応答は
+  `a cos Φ + b sin Φ` の形になり、傾き角・偏極角・アンテナ応答はすべて (a, b) に吸収される。
+  そのため傾き角の一次情報は不要
+- **シミュレーションの M は m1 + m2** (`TwoPunctures::target_M_plus + target_M_minus = 1`、
+  ADM 質量ではない) なので、LIGO の M_f / (m1 + m2) とそのまま比べられる
+- 物理単位: `M_det = (1 + z)(m1 + m2)` = 72.2 M☉、d_L = 440 Mpc (GWTC-1 中央値)
+- ψ4 → h は FFI (ω0 = 0.75 × ジャンク後の (2,2) 角周波数)、抽出半径 r = 500 M、
+  無限遠外挿なし。ジャンク放射は t_ret < 150 M を Planck 窓で落とす
+- 依存はホストの numpy / scipy / h5py / matplotlib だけ (gwpy / pycbc は入れていない)
+- DCC の GWTC-1 事後分布サンプル (P1800370) はライセンス表記が無いため使っていない
+
+### データ配置
+
+- `data/gwosc/GW150914/download/` と `data/GW150914_N28_zenodo/{download,extracted}/` は
+  `make data-links DATA_STORE=...` で NAS への symlink にしてある (fetch の前に張る)
+- コンテナから見るには NAS の同じパスを mount する `docker-compose.override.yml`
+  (ローカルのみ、`.git/info/exclude` 済み) が要る。コンテナを作り直すまで反映されない
+- strain は LOSC V2 版 (発行元 md5 あり)。Fig.1 テキストと event JSON は
+  発行元のハッシュが無いので、2026-12-13 の初回取得時の sha256 を sidecar に固定
+
+### Zenodo N=28 での結果 (2026-12-13, パイプライン確認)
+
+| 項目 | H1 | L1 |
+| --- | ---: | ---: |
+| 白色化 strain へのフィット R² | 0.58 | 0.46 |
+| PRL Fig.1 observed へのフィット R² | 0.75 | 0.72 |
+| (参考) LIGO NR をそのまま当てた R² | 0.76 | 0.69 |
+| 自前 N=28 vs LIGO NR (fig1-waveform) のフィット R² | 0.90 | 0.90 |
+| 振幅倍率 (d_L での face-off 最適配置に対する比) | 0.54 | 0.44 |
+
+- H1 − L1: Δt = +7.10 ms (H1 が後)、Δφ = −2.95 rad (ほぼ符号反転)。検出器ごとに独立に
+  フィットした結果で、時刻差は光速での検出器間距離 (~10 ms) 以内
+- パラメータ: χ_eff = −0.034、χ_f = 0.688 はいずれも 90% 区間内。
+  M_f/M = 0.9527 (LIGO 中央値の比 0.953)。q = 1.24 は LIGO 中央値の比 1.16 より大きい
+  (rpar の選択)
+- Fig.1 風の図で 0.25–0.33 s の自前 NR の振幅が LIGO NR より大きい。フィルタの違い
+  (こちらは Butterworth の filtfilt、LIGO は notch 込み) によるとみているが未確認
+
+### N=16 通し run での結果 (2026-12-15, Issue #27 完了)
+
+通し run: `make resume-gw150914-n16-stage-c` を checkpoint 無しの clean start で 1 回起動
+(`.session-notes/full-run.sh`、2026-12-12 06:29 開始)。出力は
+`~/gw150914-output/gw150914-n16-full` (完走後に `gw150914-n16-stage-c` から改名)。
+
+| 指標 | 値 |
+| --- | --- |
+| wall time | 84h42m (5082 分)。merger 前 16.5 M/h、merger 後 27 M/h |
+| peak メモリ | 29.71 GiB |
+| 終了 | `Terminating due to cctk_final_time at t = 1700.013462` |
+| 出力 | puncturetracker / QLM / ψ4 とも t = 0 → 1699.95 M、欠損なし (最大間隔 = 出力 1 回分 0.96 M) |
+
+- **merger 時刻 925.145 M は stage 分割 run と完全に一致**。Stage C 比較 (`compare-stage-c-host`
+  に通し run の 1 ディレクトリを渡す) の 7 check と self-consistency も前回と同じ値で全 pass
+- **軌道数を t = 0 から直接数えられた**: N=16 = 6.26、N=28 = 6.12 (公式 6)。
+  stage 分割 run では 99 → 261 M の puncturetracker 欠損のため 261 M 以降の 5.08 しか出せなかった。
+  欠損は trigger 仕様ではなく中断・再開で失われたもの (通し run では起きない)
+
+| 項目 (LIGO 比較) | N=16 H1 | N=16 L1 | N=28 H1 | N=28 L1 |
+| --- | ---: | ---: | ---: | ---: |
+| 白色化 strain へのフィット R² | 0.58 | 0.46 | 0.58 | 0.46 |
+| PRL Fig.1 observed へのフィット R² | 0.75 | 0.72 | 0.75 | 0.72 |
+| LIGO NR (fig1-waveform) へのフィット R² | 0.90 | 0.90 | 0.90 | 0.90 |
+| 振幅倍率 | 0.54 | 0.44 | 0.54 | 0.44 |
+
+- N=16 の H1 − L1: Δt = +7.00 ms、Δφ = −2.88 rad (N=28 は +7.10 ms、−2.95 rad)
+- パラメータ: N=16 の χ_f = 0.693、χ_eff = −0.034 はいずれも 90% 区間内、M_f/M = 0.9518
+- 観測データへの当てはまりは N=16 と N=28 で区別できない。merger 時刻の +2.94% のずれは
+  時刻・位相のフィットに吸収され、検出器の雑音に比べて小さい
+- 図とパラメータ表は `make ligo-figures` で `docs/figures/phase6/` にコピーして git 管理
+  (JSON はホームの絶対パスを含むので入れない)
 
 ## 成果物の扱い
 

@@ -159,3 +159,39 @@ compare-stage-c-sanity: ## Sanity check: Zenodo を両側に渡して全 pass �
 	  --n28-dir "$(ZENODO_N28_SIMDIR)" \
 	  --output "$(STAGE_C_OUTPUT_DIR)/sanity_pass_fail.json" \
 	  --plot-dir "$(STAGE_C_OUTPUT_DIR)/sanity_plots"
+
+# LIGO 観測データとの比較 (Phase 6 / Issue #27)
+# ---------------------------------------------------------------------------
+# A: q, χ_eff, M_f/M, χ_f を GWTC-1 (GWOSC event API) の中央値・90% 区間と比較
+# B: NR 波形を H1/L1 strain (白色化) と PRL Fig.1 データにフィットして重ねる
+# 入力データは make fetch-gwosc / fetch-zenodo-n28 / extract-zenodo-n28 で取得する。
+# N=16 は通し run なら 1 ディレクトリ、stage 分割なら A B C を順に並べる。
+LIGO_OUTPUT_DIR   ?= reports/ligo
+SIM_N16_LIGO_DIRS ?= $(SIM_N16_FULL_DIRS)
+
+.PHONY: compare-ligo-host
+compare-ligo-host: ## LIGO 観測データ比較 (N=16 + Zenodo N=28、host): JSON / Markdown / plot
+	@for d in $(SIM_N16_LIGO_DIRS); do \
+	  if [ ! -d "$$d" ]; then \
+	    echo "ERROR: N=16 simulation dir not found: $$d (SIM_N16_LIGO_DIRS で指定)" >&2; \
+	    exit 1; \
+	  fi; \
+	done
+	python3 -m scripts.analyze.compare_ligo \
+	  --n16-dirs $(SIM_N16_LIGO_DIRS) \
+	  --n28-dir "$(ZENODO_N28_SIMDIR)" \
+	  --output-dir "$(LIGO_OUTPUT_DIR)"
+
+.PHONY: compare-ligo-n28-host
+compare-ligo-n28-host: ## LIGO 観測データ比較を Zenodo N=28 だけで実行 (host、パイプライン確認用)
+	python3 -m scripts.analyze.compare_ligo \
+	  --n28-dir "$(ZENODO_N28_SIMDIR)" \
+	  --output-dir "$(LIGO_OUTPUT_DIR)/n28_only"
+
+LIGO_FIGURE_DIR ?= docs/figures/phase6
+
+.PHONY: ligo-figures
+ligo-figures: ## compare-ligo-host の図 4 枚とパラメータ表を docs/figures/phase6/ にコピー (git 管理用)
+	@test -d "$(LIGO_OUTPUT_DIR)/plots" || (echo "先に make compare-ligo-host を実行してください" && exit 1)
+	@mkdir -p $(LIGO_FIGURE_DIR)
+	cp $(LIGO_OUTPUT_DIR)/plots/*.png $(LIGO_OUTPUT_DIR)/parameters.md $(LIGO_FIGURE_DIR)/
