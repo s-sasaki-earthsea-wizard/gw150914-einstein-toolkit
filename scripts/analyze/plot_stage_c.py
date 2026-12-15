@@ -242,7 +242,8 @@ def generate_plots(
         amp16 = np.maximum(np.hypot(re16[m16p], im16[m16p]), amp_floor)
         ax.plot(t16p[m16p], amp16, label="N=16 (this run)", color="C1", lw=0.8, ls="--")
     ax.set_yscale("log")
-    ax.set_ylim(bottom=1e-7)
+    # N=28 の ringdown 後は 1e-8 台まで下がるので、それが見える下限にする
+    ax.set_ylim(bottom=1e-9)
     ax.set_xlabel("cctk_time [M]")
     ax.set_ylabel(f"|ψ4_22| at r={psi4_radius} M (log)")
     ax.set_title(f"|ψ4_22| (r={psi4_radius} M, log scale, full evolution)")
