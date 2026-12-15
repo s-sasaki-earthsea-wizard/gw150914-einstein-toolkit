@@ -76,14 +76,18 @@ LIGO_REPORT_FILES: Tuple[str, ...] = (
 FORBIDDEN_PATTERNS: Tuple[str, ...] = (
     r"\.r?par$", r"formaline", r"cactus-source", r"checkpoint", r"chkpt", r"\.(xy|xz|yz|xyz)\.h5$",
 )
-# レポート JSON の中で、N=16 の入力 (この run の出力ディレクトリ) を指すフィールド
-N16_INPUT_FIELDS: Dict[str, Tuple[str, ...]] = {
-    "pass_fail.json": (".n16_dir[0]",),
-    "ligo_comparison.json": (".sims.N=16",),
+# レポート JSON の中で、N=16 の入力を指すフィールドと、置き換え後に取るべき値 (この run 1 つだけ)
+N16_OUTPUT = f"{DATASET_DIRNAME}/output"
+N16_INPUT_FIELDS: Dict[str, Tuple[str, Any]] = {
+    "pass_fail.json": ("n16_dir", lambda r: r.get("n16_dir"), [N16_OUTPUT]),
+    "ligo_comparison.json": ("sims.N=16", lambda r: (r.get("sims") or {}).get("N=16"), N16_OUTPUT),
 }
-# JSON の文字列のどこかに現れたら止める、パスらしい部分 (URL の // や単位の km/s は除く)
-PATH_LIKE_RE = re.compile(r"(?<![\w.:/])(?:~|/)[\w.-]+/")
-# メモリログの最初と最後の標本が、run の開始・終了からこれ以上離れていたら止める
+# JSON の文字列のどこかに現れたら止める、パスらしい部分。file:/// と ~/ と /a/ の形
+# (https:// の // や単位の km/s、相対パスの a/b、近似記号の ~0.355 や ~3/s は除く)
+PATH_LIKE_RE = re.compile(r"(?:file:///|(?<![\w./])(?:~/|/[\w.-]+/))")
+# docker stats の 1 行: epoch  使用量 / 上限  割合
+MEMORY_LINE_RE = re.compile(r"(\d+) +(\d+(?:\.\d+)?)([KMGT]iB|B) +/ +\d+(?:\.\d+)?(?:[KMGT]iB|B) +\d+(?:\.\d+)?%")
+# メモリログの最初と最後の標本が、run の開始・終了から前後にこれ以上離れていたら止める
 MEMORY_LOG_COVERAGE_TOLERANCE_S = 300
 
 FINAL_TIME_RE = re.compile(r"Terminating due to cctk_final_time at t = ([0-9.]+)")
@@ -187,16 +191,15 @@ def parse_memory_log(text: str) -> Dict[str, Any]:
     peak = 0.0
     samples = 0
     times: List[int] = []
-    for line in text.splitlines():
+    for lineno, line in enumerate(text.splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
-        parts = line.split()
-        m = re.fullmatch(r"([0-9.]+)([KMGT]iB|B)", parts[1]) if len(parts) > 1 else None
-        if not m or not parts[0].isdigit():
-            raise PackageError(f"unexpected memory sample: {line!r}")
-        peak = max(peak, float(m.group(1)) * MEM_UNITS[m.group(2)])
+        m = MEMORY_LINE_RE.fullmatch(line.strip())
+        if not m:
+            raise PackageError(f"memory log line {lineno}: unexpected sample {line!r}")
+        peak = max(peak, float(m.group(2)) * MEM_UNITS[m.group(3)])
         samples += 1
-        times.append(int(parts[0]))
+        times.append(int(m.group(1)))
     if not times:
         raise PackageError("memory log has no samples")
     gaps = sorted(b - a for a, b in zip(times, times[1:]))
@@ -229,6 +232,8 @@ def read_thorn_commits(tsv: Path) -> List[Dict[str, str]]:
         if len(fields) != 3 or not re.fullmatch(r"[0-9a-f]{40}", fields[1]):
             raise PackageError(f"{tsv}: unexpected row {row!r}")
         out.append(dict(zip(("repository", "commit", "origin"), fields)))
+    if not out:
+        raise PackageError(f"{tsv}: no repositories listed")
     return out
 
 
@@ -260,12 +265,12 @@ def _report_member(src: Path, arcname: str, run_dir: Path) -> Tuple[Member, str,
     report, applied = rewrite_paths(report, replacements, where=f"{arcname}: ")
     for a in applied:
         a["file"] = arcname
-    # N=16 の入力がこの run を指していること (別の run から作ったレポートを拾わないため)
-    expected = N16_INPUT_FIELDS.get(src.name, ())
-    rewritten = {a["field"] for a in applied}
-    if not set(expected) <= rewritten:
-        raise PackageError(f"{arcname}: the N=16 input {sorted(set(expected) - rewritten)} "
-                           f"is not the run directory {run_dir}")
+    # N=16 の入力がこの run 1 つだけであること (別の run や複数の run から作ったレポートを拾わないため)
+    if src.name in N16_INPUT_FIELDS:
+        field, get, want = N16_INPUT_FIELDS[src.name]
+        if get(report) != want:
+            raise PackageError(f"{arcname}: the N=16 input {field} is {get(report)!r}, "
+                               f"not only the run directory {run_dir}")
     data = (json.dumps(report, indent=2, ensure_ascii=False, sort_keys=False) + "\n").encode()
     return Member(arcname, data), str(report.get("revision", "unknown")), applied
 
@@ -314,8 +319,8 @@ def collect(inputs: Inputs, allow_dirty: bool = False) -> Tuple[List[Member], Di
         raise PackageError(f"memory log peak {memory_info['peak_GiB']} GiB != run-info.json "
                            f"{sim['peak_container_memory_GiB']} GiB")
     tol = MEMORY_LOG_COVERAGE_TOLERANCE_S
-    if (_epoch(memory_info["first_sample_utc"]) > _epoch(sim["start_utc"]) + tol
-            or _epoch(memory_info["last_sample_utc"]) < _epoch(sim["end_utc"]) - tol):
+    if (abs(_epoch(memory_info["first_sample_utc"]) - _epoch(sim["start_utc"])) > tol
+            or abs(_epoch(memory_info["last_sample_utc"]) - _epoch(sim["end_utc"])) > tol):
         raise PackageError(f"memory log covers {memory_info['first_sample_utc']} to {memory_info['last_sample_utc']}, "
                            f"not the run {sim['start_utc']} to {sim['end_utc']}")
 
@@ -358,6 +363,18 @@ def collect(inputs: Inputs, allow_dirty: bool = False) -> Tuple[List[Member], Di
     meta = {"mtime": int(mtime.replace(tzinfo=dt.timezone.utc).timestamp()), "revision": head,
             "dirty": dirty, "readme": readme}
     return members, meta
+
+
+def check_reports(report_dir: Path) -> List[str]:
+    """``report_dir`` の n28-comparison/ と ligo-comparison/ に、梱包するレポートがそろっているか.
+
+    Returns:
+        足りないファイルのパス (空ならそろっている)
+    """
+    missing = []
+    for sub, names in (("n28-comparison", N28_REPORT_FILES), ("ligo-comparison", LIGO_REPORT_FILES)):
+        missing += [str(report_dir / sub / n) for n in names if not (report_dir / sub / n).is_file()]
+    return missing
 
 
 def sha256sums(members: Iterable[Member]) -> str:
@@ -435,6 +452,8 @@ def build(inputs: Inputs, out_dir: Path, allow_dirty: bool = False) -> Dict[str,
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--check-reports", type=Path, default=None, metavar="DIR",
+                   help="only check that DIR/n28-comparison and DIR/ligo-comparison hold every report file")
     p.add_argument("--run-dir", type=Path, required=True, help="N=16 run output directory")
     p.add_argument("--stdout-log", type=Path, required=True, help="cactus_sim stdout/stderr log")
     p.add_argument("--memory-log", type=Path, required=True, help="docker stats memory log")
@@ -450,6 +469,13 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv[:1] == ["--check-reports"] and len(argv) == 2:
+        missing = check_reports(Path(argv[1]))
+        for m in missing:
+            print(f"[build_package] missing report file: {m}", file=sys.stderr)
+        return 1 if missing else 0
     args = parse_args(argv)
     inputs = Inputs(args.run_dir, args.stdout_log, args.memory_log, args.n28_report_dir,
                     args.ligo_report_dir, args.dataset_dir, args.repo)

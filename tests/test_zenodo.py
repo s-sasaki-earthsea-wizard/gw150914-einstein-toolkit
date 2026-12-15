@@ -16,12 +16,14 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import subprocess
 import tarfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pytest
 
+from scripts.analyze import _revision
 from scripts.zenodo import build_package as bp
 from scripts.zenodo import upload as up
 
@@ -192,16 +194,19 @@ def test_report_paths_are_rewritten(inputs: bp.Inputs, tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("obj", [{"a": ["/home/someone/data"]}, {"a": "~/data"}, {"a": "see /home/someone/x"},
-                                 {"/home/someone/x": 1}, {"a": {"b": "/mnt/nas/x"}}])
+                                 {"/home/someone/x": 1}, {"a": {"b": "/mnt/nas/x"}}, {"a": "see ~/file.txt"},
+                                 {"a": "file:///home/user/run"}, {"a": "dir:/home/user/run"},
+                                 {"a": "PATH=a:/home/user/bin"}])
 def test_unknown_absolute_path_is_rejected(obj: Dict[str, Any]) -> None:
     with pytest.raises(bp.PackageError, match="absolute path"):
         bp.rewrite_paths(obj, {"/run": "x"})
 
 
 def test_path_rewrite_keeps_relative_paths_and_urls() -> None:
-    out, applied = bp.rewrite_paths({"a": "/run/", "b": "rel/path", "c": "https://gwosc.org/x/y", "d": "km/s"},
-                                    {"/run": "x"})
-    assert out == {"a": "x", "b": "rel/path", "c": "https://gwosc.org/x/y", "d": "km/s"}
+    keep = {"b": "rel/path", "c": "https://gwosc.org/x/y", "d": "km/s", "e": "10.5281/zenodo.155394",
+            "f": "GW150914_16/output", "g": "a / b", "h": "rate ~3/s", "i": "1 M ~0.355 ms"}
+    out, applied = bp.rewrite_paths({"a": "/run/", **keep}, {"/run": "x"})
+    assert out == {"a": "x", **keep}
     assert applied == [{"field": ".a", "to": "x"}]
 
 
@@ -218,15 +223,19 @@ def test_dirty_or_stale_reports_are_rejected(inputs: bp.Inputs, tmp_path: Path, 
     bp.build(inputs, tmp_path / "out", allow_dirty=True)
 
 
-@pytest.mark.parametrize("report", ["n28", "ligo"])
-def test_report_from_another_run_is_rejected(inputs: bp.Inputs, tmp_path: Path, report: str) -> None:
+@pytest.mark.parametrize("report,change", [("n28", "other"), ("n28", "extra"), ("n28", "missing"),
+                                           ("ligo", "other"), ("ligo", "missing")])
+def test_report_from_another_run_is_rejected(inputs: bp.Inputs, tmp_path: Path, report: str, change: str) -> None:
     path = (inputs.n28_report_dir / "pass_fail.json" if report == "n28"
             else inputs.ligo_report_dir / "ligo_comparison.json")
     data = json.loads(path.read_text())
     if report == "n28":
-        data["n16_dir"] = ["unrelated/relative/run"]
-    else:
+        data["n16_dir"] = {"other": ["unrelated/relative/run"], "missing": [],
+                           "extra": [str(inputs.run_dir), "unrelated/relative/run"]}[change]
+    elif change == "other":
         data["sims"]["N=16"] = "unrelated/relative/run"
+    else:
+        del data["sims"]["N=16"]
     path.write_text(json.dumps(data))
     with pytest.raises(bp.PackageError, match="N=16 input"):
         bp.build(inputs, tmp_path / "out")
@@ -252,6 +261,23 @@ def test_verify_archive_rejects_forbidden_names(name: str) -> None:
         bp.verify_archive(archive, members)
 
 
+def test_verify_archive_compares_the_content() -> None:
+    members = [bp.Member("README.md", b"r"), bp.Member("output/a.asc", b"1")]
+    archive = bp.tar_xz_bytes(members, 0)
+    bp.verify_archive(archive, members)
+    with pytest.raises(bp.PackageError, match="does not match"):
+        bp.verify_archive(archive, [bp.Member("README.md", b"r"), bp.Member("output/a.asc", b"2")])
+    with pytest.raises(bp.PackageError, match="does not match"):
+        bp.verify_archive(archive, members + [bp.Member("output/b.asc", b"3")])
+
+
+def test_archive_is_xz_with_crc64() -> None:
+    archive = bp.tar_xz_bytes([bp.Member("README.md", b"r")], 0)
+    assert archive[:6] == b"\xfd7zXZ\x00"   # xz の magic
+    assert archive[6:8] == b"\x00\x04"       # stream flags: check = CRC64
+    assert bp.XZ_PRESET == 9 | __import__("lzma").PRESET_EXTREME
+
+
 def test_build_runs_the_archive_check(inputs: bp.Inputs, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     collect = bp.collect
 
@@ -271,21 +297,67 @@ def test_memory_peak_must_match_run_info(inputs: bp.Inputs, tmp_path: Path) -> N
         bp.build(inputs, tmp_path / "out")
 
 
-def test_memory_log_must_cover_the_run(inputs: bp.Inputs, tmp_path: Path) -> None:
-    inputs.memory_log.write_text("1797024611 29.71GiB / 80GiB 37%\n")  # peak だけ同じ 1 行
+@pytest.mark.parametrize("lines", [
+    ["1797024611 29.71GiB / 80GiB 37%"],                                       # peak だけ同じ 1 行
+    ["1797020000 1GiB / 80GiB 1%", "1797024611 29.71GiB / 80GiB 37%", "1797329493 27GiB / 80GiB 33%"],  # 開始が早すぎる
+    ["1797024580 1GiB / 80GiB 1%", "1797024611 29.71GiB / 80GiB 37%", "1797339493 27GiB / 80GiB 33%"],  # 終了が遅すぎる
+    ["1796900000 1GiB / 80GiB 1%", "1797024611 29.71GiB / 80GiB 37%", "1797500000 27GiB / 80GiB 33%"],  # 前後に広すぎる
+])
+def test_memory_log_must_cover_the_run(inputs: bp.Inputs, tmp_path: Path, lines: List[str]) -> None:
+    inputs.memory_log.write_text("\n".join(lines) + "\n")
     with pytest.raises(bp.PackageError, match="covers"):
         bp.build(inputs, tmp_path / "out")
 
 
-@pytest.mark.parametrize("text", ["oops\n", "1797024580\n", "abc 1GiB / 80GiB 1%\n", "# header only\n"])
+@pytest.mark.parametrize("text", ["oops\n", "1797024580\n", "abc 1GiB / 80GiB 1%\n", "# header only\n",
+                                  "1797024580 1GiB\n", "1797024580 1.2.3GiB / 80GiB 1%\n",
+                                  "1797024580 1GiB / 80GiB\n"])
 def test_malformed_memory_log_is_a_package_error(inputs: bp.Inputs, tmp_path: Path, text: str) -> None:
     inputs.memory_log.write_text(text)
     with pytest.raises(bp.PackageError):
         bp.build(inputs, tmp_path / "out")
 
 
+def test_memory_log_error_names_the_line() -> None:
+    with pytest.raises(bp.PackageError, match="line 3"):
+        bp.parse_memory_log("# header\n1797024580 1GiB / 80GiB 1%\n1797024611 1GiB\n")
+
+
+def test_check_reports_lists_missing_files(inputs: bp.Inputs, tmp_path: Path) -> None:
+    top = tmp_path / "rep"
+    for sub, src in (("n28-comparison", inputs.n28_report_dir), ("ligo-comparison", inputs.ligo_report_dir)):
+        for f in src.rglob("*"):
+            if f.is_file():
+                _write(top / sub / f.relative_to(src), f.read_text())
+    assert bp.check_reports(top) == []
+    (top / "ligo-comparison" / bp.LIGO_REPORT_FILES[-1]).unlink()
+    assert bp.check_reports(top) == [str(top / "ligo-comparison" / bp.LIGO_REPORT_FILES[-1])]
+    assert bp.main(["--check-reports", str(top)]) == 1
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                           *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def test_revision_does_not_change_with_a_tag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _write(repo / "a.txt", "a\n")
+    _git(repo, "add", "a.txt")
+    _git(repo, "commit", "-q", "-m", "a")
+    monkeypatch.setattr(_revision, "REPO", repo)
+    before = _revision.git_revision()
+    assert before == _git(repo, "rev-parse", "HEAD")[:_revision.SHORT_SHA_LEN]
+    _git(repo, "tag", "-a", "v1", "-m", "v1")
+    assert _revision.git_revision() == before
+    (repo / "a.txt").write_text("b\n")
+    assert _revision.git_revision() == before + "-dirty"
+
+
 @pytest.mark.parametrize("text", ["", "repository\tcommit\n", "repository\tcommit\torigin\nCarpet\tabc\thttps://x\n",
-                                  "repository\tcommit\torigin\nCarpet\n"])
+                                  "repository\tcommit\torigin\nCarpet\n", "repository\tcommit\torigin\n"])
 def test_malformed_thorn_commits_is_a_package_error(inputs: bp.Inputs, tmp_path: Path, text: str) -> None:
     (inputs.dataset_dir / "thorn-commits.tsv").write_text(text)
     with pytest.raises(bp.PackageError, match="thorn-commits"):
