@@ -367,6 +367,9 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id> ARCHIVE_SHA256
   if the replacement fails halfway, the old ones are put back.
 - The archive is byte-identical when rebuilt with the same Python and xz library.
 - The metadata links to the tag `dataset-n16-v1.0.0` of this repository.
+- Zenodo sets the publication date to the day the draft was created
+  ([Zenodo help](https://help.zenodo.org/docs/deposit/describe-records/publication-date/)),
+  so create the production draft on the day it is published.
 
 ## Project status
 

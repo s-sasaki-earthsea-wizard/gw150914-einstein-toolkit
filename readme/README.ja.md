@@ -345,6 +345,9 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id> ARCHIVE_SHA256
   `n28-comparison/` と `ligo-comparison/` を差し替える。差し替えの途中で失敗したら元の 2 つを戻す
 - アーカイブは、同じ Python と xz ライブラリで作り直せばバイト単位で一致する
 - メタデータは本リポジトリのタグ `dataset-n16-v1.0.0` にリンクする
+- Zenodo は公開日をドラフトを作った日にする
+  ([Zenodo のヘルプ](https://help.zenodo.org/docs/deposit/describe-records/publication-date/))。
+  本番のドラフトは公開する日に作る
 
 ## 進捗状況
 
