@@ -7,7 +7,7 @@ Phase 3a/3b までは HDF5 1.10.4 の POSIX advisory lock 問題を回避する�
 checkpoint を全 off にしていた (詳細は Wiki:
 HDF5-Checkpoint-POSIX-Lock-Issue を参照)。Phase 3c の本番 run には
 checkpoint が必須のため、本スクリプトで N=16 採用構成
-(np=1 × OMP=16 + sphere_inner_radius=77.10 M) のもと、
+(np=1 × OMP=16 + sphere_inner_radius=85.66 M) のもと、
 **checkpoint write と restart が成立するか** を実測する。
 
 検証経路:
@@ -114,7 +114,7 @@ def main() -> None:
         default=77.14,
         help=(
             "Coordinates::sphere_inner_radius [M]. "
-            "Phase 3b-ii 採用の 77.10 M (snap 後) を維持"
+            "Phase 3b-ii 採用の 85.66 M (snap 後) を維持"
         ),
     )
     parser.add_argument(

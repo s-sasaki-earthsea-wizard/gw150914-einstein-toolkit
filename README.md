@@ -161,7 +161,7 @@ at `N=16` requires expanding `Coordinates::sphere_inner_radius` (see
 Issue #9 and the Phase 3b-ii notes in CLAUDE.md):
 
 ```bash
-# defaults: SIM_N16_INNER_RADIUS=77.14 (snapped to 77.10 M)
+# defaults: SIM_N16_INNER_RADIUS=77.14 (rounded up to 85.66 M = 10 x 8.566 M)
 #           SIM_N16_MAXRLS=unset (uses the rpar's original value of 9)
 make run-gw150914-n16-feasibility \
     SIM_MPI_PROCS=1 SIM_OMP_THREADS=16 SIM_ITLAST=16

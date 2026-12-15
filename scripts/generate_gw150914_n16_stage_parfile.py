@@ -4,7 +4,7 @@
 """GW150914 N=16 本番 run 用 parfile 生成 (Phase 3c-2/3/4, Issue #3 + #4 D1+D3).
 
 Phase 3c-1 で確立した checkpoint 動作確認構成 (np=1 × OMP=16,
-sphere_inner_radius=77.10 M, ../checkpoints bind mount) を踏襲し、staged
+sphere_inner_radius=85.66 M, ../checkpoints bind mount) を踏襲し、staged
 validation 方式で 0 → 100 / 1000 / 1700 M を物理時間ベースで終了させる。
 
 各 stage の終端時刻 (M):
@@ -149,7 +149,7 @@ def main() -> None:
         default=77.14,
         help=(
             "Coordinates::sphere_inner_radius [M]. "
-            "Phase 3b-ii 採用の 77.10 M (snap 後) を維持"
+            "Phase 3b-ii 採用の 85.66 M (snap 後) を維持"
         ),
     )
     parser.add_argument(
