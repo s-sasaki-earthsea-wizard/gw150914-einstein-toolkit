@@ -26,9 +26,11 @@ import lzma
 import os
 import platform
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -76,7 +78,8 @@ LIGO_REPORT_FILES: Tuple[str, ...] = (
 FORBIDDEN_PATTERNS: Tuple[str, ...] = (
     r"\.r?par$", r"formaline", r"cactus-source", r"checkpoint", r"chkpt", r"\.(xy|xz|yz|xyz)\.h5$",
 )
-# レポート JSON の中で、N=16 の入力を指すフィールドと、置き換え後に取るべき値 (この run 1 つだけ)
+# レポート JSON の中で、N=16 の入力を指すフィールドと、置き換え後の値 (この run 1 つだけ)。
+# 置き換え前の値は、--run-dir と同じディレクトリを指す絶対パス 1 つでなければならない
 N16_OUTPUT = f"{DATASET_DIRNAME}/output"
 N16_INPUT_FIELDS: Dict[str, Tuple[str, Any]] = {
     "pass_fail.json": ("n16_dir", lambda r: r.get("n16_dir"), [N16_OUTPUT]),
@@ -124,7 +127,7 @@ def rewrite_paths(obj: Any, replacements: Dict[str, str], where: str = "") -> Tu
     applied: List[Dict[str, str]] = []
 
     def check(text: str, path: str) -> None:
-        if text.startswith("/") or text.startswith("~") or PATH_LIKE_RE.search(text):
+        if text.startswith("/") or text == "~" or text.startswith("~/") or PATH_LIKE_RE.search(text):
             raise PackageError(f"{where}{path}: absolute path left in report: {text}")
 
     def walk(x: Any, path: str) -> Any:
@@ -197,6 +200,8 @@ def parse_memory_log(text: str) -> Dict[str, Any]:
         m = MEMORY_LINE_RE.fullmatch(line.strip())
         if not m:
             raise PackageError(f"memory log line {lineno}: unexpected sample {line!r}")
+        if times and int(m.group(1)) <= times[-1]:
+            raise PackageError(f"memory log line {lineno}: time {m.group(1)} is not after the previous sample")
         peak = max(peak, float(m.group(2)) * MEM_UNITS[m.group(3)])
         samples += 1
         times.append(int(m.group(1)))
@@ -260,17 +265,22 @@ def _read(path: Path) -> bytes:
 def _report_member(src: Path, arcname: str, run_dir: Path) -> Tuple[Member, str, List[Dict[str, str]]]:
     """レポート JSON を読み、入力パスを置き換えて整形し直す."""
     report = json.loads(_read(src))
+    # 置き換える前に、N=16 の入力がこの run 1 つだけであることを確かめる
+    # (別の run のレポートや、既に置き換え済みのレポートを拾わないため)
+    if src.name in N16_INPUT_FIELDS:
+        field, get, want = N16_INPUT_FIELDS[src.name]
+        raw = get(report)
+        values = raw if isinstance(want, list) and isinstance(raw, list) else [raw]
+        if (isinstance(want, list) != isinstance(raw, list) or len(values) != 1
+                or not isinstance(values[0], str) or not values[0].startswith("/")
+                or Path(values[0]).resolve() != run_dir.resolve()):
+            raise PackageError(f"{arcname}: the N=16 input {field} is {raw!r}, "
+                               f"not only the run directory {run_dir}")
     replacements = {str(run_dir.resolve()).rstrip("/"): f"{DATASET_DIRNAME}/output",
                     str(run_dir).rstrip("/"): f"{DATASET_DIRNAME}/output"}
     report, applied = rewrite_paths(report, replacements, where=f"{arcname}: ")
     for a in applied:
         a["file"] = arcname
-    # N=16 の入力がこの run 1 つだけであること (別の run や複数の run から作ったレポートを拾わないため)
-    if src.name in N16_INPUT_FIELDS:
-        field, get, want = N16_INPUT_FIELDS[src.name]
-        if get(report) != want:
-            raise PackageError(f"{arcname}: the N=16 input {field} is {get(report)!r}, "
-                               f"not only the run directory {run_dir}")
     data = (json.dumps(report, indent=2, ensure_ascii=False, sort_keys=False) + "\n").encode()
     return Member(arcname, data), str(report.get("revision", "unknown")), applied
 
@@ -377,6 +387,46 @@ def check_reports(report_dir: Path) -> List[str]:
     return missing
 
 
+REPORT_SUBDIRS = ("n28-comparison", "ligo-comparison")
+
+
+def swap_reports(staged: Path, dest: Path) -> None:
+    """``dest`` の n28-comparison/ と ligo-comparison/ を ``staged`` のもので置き換える.
+
+    ``staged`` にレポートがそろっていなければ何もしない。置き換えの途中で失敗したら、
+    動かしたものを戻して元の 2 つを残す。古いものは置き換えが済むまで
+    ``dest`` の隣の一時ディレクトリに置き、済んでから消す。
+    ``dest`` の他のファイルには触れない。
+    """
+    missing = check_reports(staged)
+    if missing:
+        raise PackageError("missing report files: " + ", ".join(missing))
+    dest.mkdir(parents=True, exist_ok=True)
+    old = Path(tempfile.mkdtemp(prefix=".zenodo-reports-old.", dir=dest.parent))
+    moved_old: List[str] = []
+    moved_new: List[str] = []
+    try:
+        for sub in REPORT_SUBDIRS:
+            if (dest / sub).exists():
+                os.rename(dest / sub, old / sub)
+                moved_old.append(sub)
+        for sub in REPORT_SUBDIRS:
+            os.rename(staged / sub, dest / sub)
+            moved_new.append(sub)
+    except OSError as e:
+        try:
+            for sub in reversed(moved_new):
+                os.rename(dest / sub, staged / sub)
+            for sub in reversed(moved_old):
+                os.rename(old / sub, dest / sub)
+        except OSError as e2:
+            raise PackageError(f"could not replace the reports in {dest} ({e}) nor put the old ones back ({e2}); "
+                               f"the old reports are in {old}") from e2
+        old.rmdir()
+        raise PackageError(f"could not replace the reports in {dest}; the old ones were put back ({e})") from e
+    shutil.rmtree(old)
+
+
 def sha256sums(members: Iterable[Member]) -> str:
     return "".join(f"{sha256_hex(m.data)}  {m.path}\n" for m in sorted(members, key=lambda m: m.path)
                    if m.path != "SHA256SUMS")
@@ -452,8 +502,9 @@ def build(inputs: Inputs, out_dir: Path, allow_dirty: bool = False) -> Dict[str,
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--check-reports", type=Path, default=None, metavar="DIR",
-                   help="only check that DIR/n28-comparison and DIR/ligo-comparison hold every report file")
+    p.add_argument("--swap-reports", nargs=2, type=Path, default=None, metavar=("STAGED", "DEST"),
+                   help="only replace DEST/n28-comparison and DEST/ligo-comparison with those in STAGED, "
+                        "once STAGED holds every report file; on failure the old ones are put back")
     p.add_argument("--run-dir", type=Path, required=True, help="N=16 run output directory")
     p.add_argument("--stdout-log", type=Path, required=True, help="cactus_sim stdout/stderr log")
     p.add_argument("--memory-log", type=Path, required=True, help="docker stats memory log")
@@ -471,11 +522,14 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     if argv is None:
         argv = sys.argv[1:]
-    if argv[:1] == ["--check-reports"] and len(argv) == 2:
-        missing = check_reports(Path(argv[1]))
-        for m in missing:
-            print(f"[build_package] missing report file: {m}", file=sys.stderr)
-        return 1 if missing else 0
+    if argv[:1] == ["--swap-reports"] and len(argv) == 3:
+        try:
+            swap_reports(Path(argv[1]), Path(argv[2]))
+        except PackageError as e:
+            print(f"[build_package] ERROR: {e}", file=sys.stderr)
+            return 1
+        print(f"[build_package] replaced {', '.join(REPORT_SUBDIRS)} in {argv[2]}")
+        return 0
     args = parse_args(argv)
     inputs = Inputs(args.run_dir, args.stdout_log, args.memory_log, args.n28_report_dir,
                     args.ligo_report_dir, args.dataset_dir, args.repo)

@@ -40,7 +40,7 @@ ZENODO_METADATA_ARGS = --metadata "$(ZENODO_DATASET_DIR)/metadata.json" \
 zenodo-reports: ## Zenodo 用: N=28 比較と LIGO 比較を通し run で作り直す (host、n28-comparison/ と ligo-comparison/ だけ差し替える)
 	@# 一時ディレクトリに作り、梱包するファイルがすべてそろったときだけ 2 つのサブディレクトリを差し替える。
 	@# 描画に失敗しても古い図が残って梱包されることはなく、ZENODO_REPORT_DIR の他のファイルには触れない。
-	@# 古いサブディレクトリは一時ディレクトリに移し、終了時に一時ディレクトリごと消す
+	@# 差し替えは build_package --swap-reports が行い、途中で失敗したら元の 2 つを戻す
 	@case "$(ZENODO_REPORT_DIR)" in reports/?*) ;; *) echo "ZENODO_REPORT_DIR は reports/ の下を指定してください: $(ZENODO_REPORT_DIR)"; exit 1;; esac
 	@case "$(ZENODO_REPORT_DIR)" in *..*|*/.|*/./*|*//*|reports/.*) echo "ZENODO_REPORT_DIR に . / .. / // は使えません: $(ZENODO_REPORT_DIR)"; exit 1;; esac
 	@set -e; mkdir -p reports; tmp=$$(mktemp -d reports/.zenodo-reports.XXXXXX); trap 'rm -rf "$$tmp"' EXIT; \
@@ -48,13 +48,7 @@ zenodo-reports: ## Zenodo 用: N=28 比較と LIGO 比較を通し run で作り
 	  SIM_N16_FULL_DIRS="$(ZENODO_RUN_DIR)" STAGE_C_OUTPUT_DIR="$$tmp/n28-comparison"; \
 	$(MAKE) --no-print-directory compare-ligo-host \
 	  SIM_N16_LIGO_DIRS="$(ZENODO_RUN_DIR)" LIGO_OUTPUT_DIR="$$tmp/ligo-comparison"; \
-	python3 -m scripts.zenodo.build_package --check-reports "$$tmp"; \
-	mkdir -p "$(ZENODO_REPORT_DIR)" "$$tmp/old"; \
-	for sub in n28-comparison ligo-comparison; do \
-	  if [ -e "$(ZENODO_REPORT_DIR)/$$sub" ]; then mv "$(ZENODO_REPORT_DIR)/$$sub" "$$tmp/old/$$sub"; fi; \
-	  mv "$$tmp/$$sub" "$(ZENODO_REPORT_DIR)/$$sub"; \
-	done; \
-	echo "OK: replaced n28-comparison/ and ligo-comparison/ in $(ZENODO_REPORT_DIR)"
+	python3 -m scripts.zenodo.build_package --swap-reports "$$tmp" "$(ZENODO_REPORT_DIR)"
 
 .PHONY: zenodo-package
 zenodo-package: zenodo-reports ## Zenodo 用パッケージ (tar.xz + README + SHA256SUMS) を dist/zenodo/ に作る

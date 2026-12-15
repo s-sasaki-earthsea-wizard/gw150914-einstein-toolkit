@@ -193,7 +193,7 @@ def test_report_paths_are_rewritten(inputs: bp.Inputs, tmp_path: Path) -> None:
     assert (mem["first_sample_utc"], mem["last_sample_utc"]) == ("2026-12-11T21:29:40Z", "2026-12-15T10:11:33Z")
 
 
-@pytest.mark.parametrize("obj", [{"a": ["/home/someone/data"]}, {"a": "~/data"}, {"a": "see /home/someone/x"},
+@pytest.mark.parametrize("obj", [{"a": ["/home/someone/data"]}, {"a": "~/data"}, {"a": "~"}, {"a": "see /home/someone/x"},
                                  {"/home/someone/x": 1}, {"a": {"b": "/mnt/nas/x"}}, {"a": "see ~/file.txt"},
                                  {"a": "file:///home/user/run"}, {"a": "dir:/home/user/run"},
                                  {"a": "PATH=a:/home/user/bin"}])
@@ -204,7 +204,8 @@ def test_unknown_absolute_path_is_rejected(obj: Dict[str, Any]) -> None:
 
 def test_path_rewrite_keeps_relative_paths_and_urls() -> None:
     keep = {"b": "rel/path", "c": "https://gwosc.org/x/y", "d": "km/s", "e": "10.5281/zenodo.155394",
-            "f": "GW150914_16/output", "g": "a / b", "h": "rate ~3/s", "i": "1 M ~0.355 ms"}
+            "f": "GW150914_16/output", "g": "a / b", "h": "rate ~3/s", "i": "1 M ~0.355 ms", "j": "~0.355 ms",
+            "k": "~3/s"}
     out, applied = bp.rewrite_paths({"a": "/run/", **keep}, {"/run": "x"})
     assert out == {"a": "x", **keep}
     assert applied == [{"field": ".a", "to": "x"}]
@@ -241,6 +242,40 @@ def test_report_from_another_run_is_rejected(inputs: bp.Inputs, tmp_path: Path, 
         bp.build(inputs, tmp_path / "out")
 
 
+def test_reports_already_rewritten_are_rejected(inputs: bp.Inputs, tmp_path: Path) -> None:
+    # 配布用の相対名は run に依らず同じなので、置き換える前の値で照合しないと別 run のものが通る
+    for path, key in ((inputs.n28_report_dir / "pass_fail.json", "n16_dir"),
+                      (inputs.ligo_report_dir / "ligo_comparison.json", "sims")):
+        data = json.loads(path.read_text())
+        data[key] = ["GW150914_16/output"] if key == "n16_dir" else {"N=16": "GW150914_16/output"}
+        path.write_text(json.dumps(data))
+        with pytest.raises(bp.PackageError, match="N=16 input"):
+            bp.build(inputs, tmp_path / "out")
+
+
+def test_report_from_another_absolute_run_is_rejected(inputs: bp.Inputs, tmp_path: Path) -> None:
+    other = tmp_path / "other-run"
+    other.mkdir()
+    path = inputs.ligo_report_dir / "ligo_comparison.json"
+    data = json.loads(path.read_text())
+    data["sims"]["N=16"] = str(other)
+    path.write_text(json.dumps(data))
+    with pytest.raises(bp.PackageError, match="N=16 input"):
+        bp.build(inputs, tmp_path / "out")
+
+
+def test_relative_run_path_is_rejected_even_if_it_points_at_the_run(inputs: bp.Inputs, tmp_path: Path,
+                                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+    # 相対パスは置き換えの対象にならず、そのまま配布物に残ってしまう
+    monkeypatch.chdir(inputs.run_dir.parent)
+    path = inputs.n28_report_dir / "pass_fail.json"
+    data = json.loads(path.read_text())
+    data["n16_dir"] = [inputs.run_dir.name]
+    path.write_text(json.dumps(data))
+    with pytest.raises(bp.PackageError, match="N=16 input"):
+        bp.build(inputs, tmp_path / "out")
+
+
 def test_uncommitted_changes_are_rejected(inputs: bp.Inputs, tmp_path: Path,
                                          monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(bp, "git_revision", lambda repo: (HEAD, True))
@@ -269,6 +304,16 @@ def test_verify_archive_compares_the_content() -> None:
         bp.verify_archive(archive, [bp.Member("README.md", b"r"), bp.Member("output/a.asc", b"2")])
     with pytest.raises(bp.PackageError, match="does not match"):
         bp.verify_archive(archive, members + [bp.Member("output/b.asc", b"3")])
+
+
+def test_archive_is_compressed_with_the_stated_settings() -> None:
+    # 解凍して、PROVENANCE に書いた設定で圧縮し直すとバイト単位で一致する (preset 1 などでは一致しない)
+    import lzma
+    members = [bp.Member("README.md", b"r" * 5000), bp.Member("output/a.asc", bytes(range(256)) * 300)]
+    archive = bp.tar_xz_bytes(members, 0)
+    again = lzma.compress(lzma.decompress(archive), format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64,
+                          preset=9 | lzma.PRESET_EXTREME)
+    assert again == archive
 
 
 def test_archive_is_xz_with_crc64() -> None:
@@ -323,16 +368,90 @@ def test_memory_log_error_names_the_line() -> None:
         bp.parse_memory_log("# header\n1797024580 1GiB / 80GiB 1%\n1797024611 1GiB\n")
 
 
-def test_check_reports_lists_missing_files(inputs: bp.Inputs, tmp_path: Path) -> None:
-    top = tmp_path / "rep"
+def test_memory_log_out_of_order_sample_is_rejected(inputs: bp.Inputs, tmp_path: Path) -> None:
+    # 両端は run に合っているが、途中に run の後の標本がある
+    inputs.memory_log.write_text("1797024580 1GiB / 80GiB 1%\n1797500000 29.71GiB / 80GiB 37%\n"
+                                 "1797329493 1GiB / 80GiB 1%\n")
+    with pytest.raises(bp.PackageError, match="line 3: time 1797329493 is not after"):
+        bp.build(inputs, tmp_path / "out")
+
+
+def _stage_reports(inputs: bp.Inputs, top: Path, tag: str) -> Path:
+    """``top`` に n28-comparison/ と ligo-comparison/ を作る (中身の末尾に ``tag``)."""
     for sub, src in (("n28-comparison", inputs.n28_report_dir), ("ligo-comparison", inputs.ligo_report_dir)):
         for f in src.rglob("*"):
             if f.is_file():
-                _write(top / sub / f.relative_to(src), f.read_text())
+                _write(top / sub / f.relative_to(src), f.read_text() + tag)
+    return top
+
+
+def _tags(dest: Path) -> List[str]:
+    return [(dest / sub / names[0]).read_text()[-3:] for sub, names in
+            (("n28-comparison", bp.N28_REPORT_FILES), ("ligo-comparison", bp.LIGO_REPORT_FILES))]
+
+
+def test_check_reports_lists_missing_files(inputs: bp.Inputs, tmp_path: Path) -> None:
+    top = _stage_reports(inputs, tmp_path / "rep", "new")
     assert bp.check_reports(top) == []
     (top / "ligo-comparison" / bp.LIGO_REPORT_FILES[-1]).unlink()
     assert bp.check_reports(top) == [str(top / "ligo-comparison" / bp.LIGO_REPORT_FILES[-1])]
-    assert bp.main(["--check-reports", str(top)]) == 1
+
+
+def test_swap_reports_replaces_only_the_two_subdirs(inputs: bp.Inputs, tmp_path: Path) -> None:
+    reports = tmp_path / "area"
+    dest = _stage_reports(inputs, reports / "ds", "old")
+    _write(dest / "keep.txt", "keep")
+    staged = _stage_reports(inputs, reports / ".staged", "new")
+    assert bp.main(["--swap-reports", str(staged), str(dest)]) == 0
+    assert _tags(dest) == ["new", "new"] and (dest / "keep.txt").read_text() == "keep"
+    assert sorted(p.name for p in reports.iterdir()) == [".staged", "ds"]  # 古いものの一時置き場は消えた
+
+
+def test_swap_reports_does_nothing_when_a_file_is_missing(inputs: bp.Inputs, tmp_path: Path) -> None:
+    dest = _stage_reports(inputs, tmp_path / "area" / "ds", "old")
+    staged = _stage_reports(inputs, tmp_path / "area" / ".staged", "new")
+    (staged / "n28-comparison" / bp.N28_REPORT_FILES[-1]).unlink()
+    assert bp.main(["--swap-reports", str(staged), str(dest)]) == 1
+    assert _tags(dest) == ["old", "old"]
+
+
+def test_swap_reports_puts_the_old_ones_back_when_a_move_fails(inputs: bp.Inputs, tmp_path: Path,
+                                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    reports = tmp_path / "area"
+    dest = _stage_reports(inputs, reports / "ds", "old")
+    staged = _stage_reports(inputs, reports / ".staged", "new")
+    rename = bp.os.rename
+
+    def fail_second_new(src: Any, dst: Any) -> None:
+        if Path(src) == staged / "ligo-comparison":  # 2 つ目の新しいレポートを入れるところで失敗
+            raise OSError("injected")
+        rename(src, dst)
+
+    monkeypatch.setattr(bp.os, "rename", fail_second_new)
+    with pytest.raises(bp.PackageError, match="the old ones were put back"):
+        bp.swap_reports(staged, dest)
+    assert _tags(dest) == ["old", "old"]
+    assert bp.check_reports(staged) == []  # 新しいものも元の場所に戻った
+    assert sorted(p.name for p in reports.iterdir()) == [".staged", "ds"]
+
+
+def test_swap_reports_keeps_the_old_ones_if_putting_back_fails(inputs: bp.Inputs, tmp_path: Path,
+                                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    reports = tmp_path / "area"
+    dest = _stage_reports(inputs, reports / "ds", "old")
+    staged = _stage_reports(inputs, reports / ".staged", "new")
+    rename = bp.os.rename
+
+    def fail(src: Any, dst: Any) -> None:
+        if Path(src) == staged / "ligo-comparison" or Path(dst) == dest / "ligo-comparison":
+            raise OSError("injected")
+        rename(src, dst)
+
+    monkeypatch.setattr(bp.os, "rename", fail)
+    with pytest.raises(bp.PackageError, match="the old reports are in"):
+        bp.swap_reports(staged, dest)
+    (old,) = reports.glob(".zenodo-reports-old.*")
+    assert (old / "ligo-comparison" / bp.LIGO_REPORT_FILES[0]).read_text().endswith("old")
 
 
 def _git(repo: Path, *args: str) -> str:
