@@ -156,7 +156,7 @@ make run-qc0-smoke      # np=SIM_MPI_PROCS × OMP=SIM_OMP_THREADS で実行
 Issue #9 と CLAUDE.md の Phase 3b-ii メモ参照):
 
 ```bash
-# default: SIM_N16_INNER_RADIUS=77.14 (snap で 77.10 M に補正)
+# default: SIM_N16_INNER_RADIUS=77.14 (8.566 M の倍数に切り上げて 85.66 M)
 #          SIM_N16_MAXRLS=未設定 (rpar 原本の 9 を使用)
 make run-gw150914-n16-feasibility \
     SIM_MPI_PROCS=1 SIM_OMP_THREADS=16 SIM_ITLAST=16

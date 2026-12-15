@@ -338,9 +338,13 @@ Debian/Ubuntu で dash) では `Bad substitution` エラーで exit code が
 
 ### 採用構成
 
-- **`Coordinates::sphere_inner_radius = 77.10 M`** (rpar 計算値 51.40 M を 1.5 倍)
-  - rpar 自然 step `i × h0 = 8.566 M` の 9 倍。`snap_inner_radius()` 自動 snap
+- **`Coordinates::sphere_inner_radius = 85.66 M`** (rpar 計算値 51.40 M の 1.67 倍)
+  - 目標値 77.14 M (`SIM_N16_INNER_RADIUS` の default) を `snap_inner_radius()` で
+    rpar 自然 step `i × h0 = 8.566 M` の倍数に切り上げた値。77.14 / 8.566 = 9.005 なので 10 倍になる
   - 半整数倍制約 (`Coordinates/patchsystem.cc:177`) を満たすため必須
+  - **以前の記述「77.10 M (= 9 倍)」は snap の計算違い** (2026-12-15 に訂正)。
+    通し run の par (`gw150914-n16-stage-c.par`) で 85.66153846153846 を確認した。
+    Phase 3b-ii 当時の par は残っていない (同じ default 77.14 を渡したはずだが未確認)
 - **`Carpet::max_refinement_levels = 9`** (rpar 原本通り。AMR 階層は犠牲にしない)
 - **`np = 1, OMP = 16`** (Phase 3b-i と同じ、GW150914 で OOM 回避)
 
@@ -366,7 +370,7 @@ ghost zones が物理単位で広がり、境界領域に侵入する**こと。
 box を縮小しても buffer 自体は h0 に固定されるため効果なし。
 **inner Cartesian patch を物理的に拡大**するのが本質的解決策。
 
-### 実測値 (np=1 × OMP=16, sphere_inner_radius=77.10)
+### 実測値 (np=1 × OMP=16, sphere_inner_radius=85.66)
 
 | 試行 | wall time | peak mem | 完走 |
 | --- | --- | --- | --- |
@@ -398,8 +402,8 @@ dt_it = 0.00375 M (N=28 の 0.00215 M の 1.75 倍 = 28/16)
    `i × h0` 単位 (rpar 自然 step) に ceil-snap して回避。
 2. **`Interpolate2/test.cc:77` の inter-patch 境界制約**:
    refinement level > 0 のグリッドが inter-patch 境界マーク (Sn>=0) を
-   持つ点を 1 つでも含むと abort。N=16 では sphere_inner_radius を
-   公式 51.40 M から 77.10 M 以上に拡大しないと必ず crash する。
+   持つ点を 1 つでも含むと abort。N=16 では公式の 51.40 M のままだと crash し、
+   85.66 M では通る。その間の値 (9 倍の 77.10 M など) は試していない。
 
 ### Phase 3c への申し送り (本番 run に向けて)
 

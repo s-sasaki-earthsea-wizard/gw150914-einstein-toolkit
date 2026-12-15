@@ -16,7 +16,8 @@
 本スクリプトは 2 つの調整パラメータを提供する:
   ``--inner-radius``: Coordinates::sphere_inner_radius を上書きし、
     Cartesian patch を物理的に大きくして buffer を吸収する余裕を作る。
-    本質的な解決策。デフォルトは 77.14 M (= 9 × i × h0, 公式 51.4 の 1.5 倍)
+    本質的な解決策。デフォルトの 77.14 M は i × h0 = 8.566 M の倍数に切り上げられ、
+    85.66 M (= 10 × i × h0, 公式 51.40 M の 1.67 倍) になる
   ``--maxrls``: refinement 階層を縮小する補助手段。デフォルトは
     ``None`` (= rpar 原本通り 9)。inner_radius 拡大だけで通れば不要。
 
@@ -106,8 +107,8 @@ def main() -> None:
         default=77.14,
         help=(
             "Coordinates::sphere_inner_radius 上書き値 [M] (Issue #9 本命)。"
-            "rpar 原本の N=16 計算値は 51.43 M で buffer が patch 境界に侵入。"
-            "デフォルト 77.14 M (= 9 × i × h0 for N=16) で 1.5 倍に拡大。"
+            "rpar 原本の N=16 計算値は 51.40 M で buffer が patch 境界に侵入。"
+            "デフォルト 77.14 M は snap で 85.66 M (= 10 × i × h0 for N=16) になる。"
             "0 を指定すると上書きなし (rpar 原本値)"
         ),
     )
