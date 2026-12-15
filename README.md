@@ -442,7 +442,8 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id> ARCHIVE_SHA256
   E. Bentivegna, "Simulation of GW150914 binary black hole merger using
   the Einstein Toolkit", <https://doi.org/10.5281/zenodo.155394>,
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-  The data are used unmodified; the N=16 vs N=28 plots draw them next to this project's run.
+  The data files are not modified. The comparison plots (Phase 4, 6) show them,
+  and the strain computed from their ψ4, next to this project's run.
 
 ## License
 

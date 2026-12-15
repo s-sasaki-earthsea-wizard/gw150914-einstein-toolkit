@@ -417,7 +417,8 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id> ARCHIVE_SHA256
 - **Zenodo N=28 reference** (Phase 4, 6): B. Wardell, I. Hinder, E. Bentivegna,
   "Simulation of GW150914 binary black hole merger using the Einstein Toolkit",
   <https://doi.org/10.5281/zenodo.155394>、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
-  データ自体は改変していない。N=16 と N=28 を比べる図に、本プロジェクトの run と並べて描いている。
+  データのファイルは改変していない。比較の図 (Phase 4, 6) には、そのデータと、その ψ4 から計算した
+  strain を、本プロジェクトの run と並べて描いている。
 
 ## ライセンス
 
