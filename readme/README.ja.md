@@ -278,8 +278,13 @@ make compare-stage-b
 make compare-stage-c
 ```
 
-各ターゲットは pass/fail JSON + 6〜9 種類の overlay plot を `reports/stage_{a,b,c}/`
+各ターゲットは pass/fail JSON + 5〜9 種類の overlay plot を `reports/stage_{a,b,c}/`
 配下に出力する。Docker 不要のホスト実行版 (`compare-stage-{a,b,c}-host`) もある。
+どの図にも、N=28 データの出典と、描いた commit を入れている。
+
+[`docs/images/phase4/`](../docs/images/phase4/) と [`docs/img/phase4/`](../docs/img/phase4/) の
+Stage A / Stage B の図は stage 分割 run から作ったもので、その出力は残っていないため描き直せない。
+`make phase4-figures` は、図そのものは変えずに、N=28 の出典を書いた帯を各図の下に足す。
 
 ### Phase 6: LIGO 観測データとの比較
 

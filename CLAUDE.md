@@ -634,9 +634,17 @@ N=16 自前 run (Stage B 完走分) を Zenodo N=28 reference (10.5281/zenodo.15
 ### 比較ツール (`scripts/analyze/compare_stage_{a,b}.py`)
 
 - `make compare-stage-a` / `compare-stage-b` で実行 (host or docker)
-- pass/fail JSON + 6 種 plot を `reports/stage_{a,b}/` に出力
+- pass/fail JSON + plot (Stage A は 5 種、Stage B は 9 種) を `reports/stage_{a,b}/` に出力
 - 共通 reader (`_simdir.py`): segment 横断 (Zenodo SimFactory 多 segment / 自前 flat layout 両対応)
 - ah_index=3 (common horizon) と puncturetracker reader を Stage B 用に追加
+- Stage A / B / C の図はすべて、下端に N=28 データの出典 (CC BY 4.0、加工したこと) と描いた commit を書く
+  (`_figcredit.save_with_credit`、2026-12-16 に Stage A / B にも追加)。JSON にも `revision` を記録する
+- **docs の Phase 4 の図 9 枚 (`docs/images/phase4/stage_a/`、`docs/img/phase4/`) は描き直せない**:
+  stage 分割 run の出力が残っていない。通し run から Stage A / B のスクリプトで描くと、N=16 の線が
+  stage の終端 (100 M / 1000 M) より先まで伸び、当時の説明と合わなくなる。`docs/img/phase4/` の 4 枚は
+  issue #4 のコメントが `main` の URL で直接表示している。そのため `make phase4-figures`
+  (`scripts/analyze/stamp_credit.py`) で、図をコミットした版 (da8b970 / d2e2f9b) を履歴から読み、
+  画素を変えずに出典の帯だけを下に足している
 
 ### 比較設計の知見
 
