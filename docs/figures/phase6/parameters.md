@@ -6,4 +6,4 @@
 | χ_f | 0.69 (+0.05/-0.04) | 0.6930 ✓ | 0.6877 ✓ |
 
 ✓ / ✗: LIGO の 90% 信用区間に入る / 入らない。印なし: 区間を出していない量 (中央値どうしの比)。
-出典: GWOSC event API (GWTC-1), `data/gwosc/GW150914/download/GW150914-v3.json`。生成: `a714be1ab067`。
+出典: GWOSC event API (GWTC-1), `data/gwosc/GW150914/download/GW150914-v3.json`。生成: `3d20d8b3e898`。
