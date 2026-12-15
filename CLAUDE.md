@@ -884,6 +884,9 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
   重心が 1.5e-6 M、既約質量が 1.4e-7 M 以内で ah3 と一致する (完全一致する行は無い)
 - ringdown 後 (1200–1700 M) の |ψ4₂₂| (r = 100 M) は両解像度とも減衰が止まる。100 M 窓の中央値は
   N=16 で 3–5e-7、N=28 で 4–6e-8 (6–11 倍)。以前の図は縦軸の下限 1e-7 で N=28 が切れていた
+- N=16 の common horizon の `qlm_spin[2]` は t = 929.963 / 930.927 M (merger の約 5 M 後) の 2 標本だけ符号が逆で、
+  χ = J/M² が −0.694 / −0.689 になる。大きさ、質量、`qlm_coordspinz[2]` は前後とつながっている。
+  χ_f (merger + 50 M = 975.145 M) には使わない。N=28 には無い。原因は調べていない (カードの Known limitations に記載)
 - merger から 1700 M までの common horizon 重心の移動は N=16 で 2.83 M、N=28 で 0.31 M。
   原因は調べていない (データセットの README の Known limitations に記載)
 

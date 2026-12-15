@@ -16,7 +16,7 @@ Two resolutions are not enough to estimate a convergence order, and no accuracy 
 
 ## How this run differs from the official simulation
 
-The parameter file is the gallery's `GW150914.rpar` ([Bitbucket, commit `aef5165`](https://bitbucket.org/einsteintoolkit/einsteinexamples/src/aef516562cb5bf0726b826614e2b152f02d8cffb/par/GW150914/GW150914.rpar), sha256 `b2340b0e…0e75`), with these changes:
+The parameter file is the gallery's `GW150914.rpar` ([Bitbucket, commit `aef5165`](https://bitbucket.org/einsteintoolkit/einsteinexamples/src/aef516562cb5bf0726b826614e2b152f02d8cffb/par/GW150914/GW150914.rpar), sha256 `b2340b0ef8ad5f87646fd18a9acf48bcbdac40a4276cdaac384e8b557f1b0e75`), with these changes:
 
 | Parameter | rpar | This run | Effect |
 | --- | --- | --- | --- |
@@ -123,6 +123,9 @@ The tolerances are this project's choice, not community standards.
 | M_f / M | 0.953 (ratio of medians) | 0.9518 | 0.9527 |
 | q | 1.16 (ratio of medians) | 1.24 | 1.24 |
 
+q and χ_eff are inputs, set by the initial data, and are the same in both runs.
+M_f and χ_f are measured on the common horizon 50 M after the merger.
+
 The (2, ±2) modes of the strain at r = 500 M, obtained from ψ4 by fixed-frequency integration without extrapolation, were fitted to the data of each detector in time, amplitude and phase.
 
 | Fit R² | N=16 H1 | N=16 L1 | N=28 H1 | N=28 L1 |
@@ -131,6 +134,8 @@ The (2, ±2) modes of the strain at r = 500 M, obtained from ψ4 by fixed-freque
 | PRL 116, 061102 Fig. 1 data (35–350 Hz) | 0.75 | 0.72 | 0.75 | 0.72 |
 
 The amplitude is fitted, not predicted.
+R² is 1 − Σ(data − model)² / Σ data² over the fit window, without subtracting the mean.
+The window is −0.20 to +0.05 s from GPS 1126259462.4 for the whitened strain, and 0.25 to 0.46 s on the time axis of the Fig. 1 data, whose zero is GPS 1126259462.0.
 Each template is referenced to its own strain-amplitude peak before time, amplitude and phase are fitted independently in each detector.
 The fitted R² values of N=16 and N=28 agree to two decimal places.
 Whether the data could distinguish the two waveforms was not studied.
@@ -141,6 +146,7 @@ Whether the data could distinguish the two waveforms was not studied.
 - From t = 1200 M to 1700 M, \|ψ4₂₂\| at r = 100 M stops decaying in both runs and fluctuates around a late-time level. Its median over 100 M windows is 3–5 × 10⁻⁷ in this run (single samples up to 1.3 × 10⁻⁶) and 4–6 × 10⁻⁸ in the N=28 run, 6–11 times lower (`reports/n28-comparison/plots/psi4_22_amplitude.png`). The cause has not been investigated.
 - ψ4 is extracted at finite radii and not extrapolated to infinity.
 - The common horizon is searched for only from iteration 212515 (t ≈ 800 M) and first found at 925.145 M. At that time `ah1` and `ah2` are still the individual horizons, with centroids 0.44 M and 0.59 M from that of `ah3`. From t = 936.709 M on, at every output time shared with `ah3`, their centroids agree with it to 1.5 × 10⁻⁶ M and their irreducible masses to 1.4 × 10⁻⁷ M, so `ah1` and `ah2` no longer describe the individual black holes.
+- At two samples about 5 M after the merger (t = 929.963 M and 930.927 M), the angular momentum `qlm_spin[2]` of the common horizon in `quasilocalmeasures-qlm_scalars..asc` has the opposite sign, so χ = J/M² is −0.694 and −0.689 there (`reports/n28-comparison/plots/chi_common.png`). Its magnitude, the horizon mass and the coordinate-based spin `qlm_coordspinz[2]` (+0.630 and +0.629) follow the neighbouring samples, whose χ is +0.685 and +0.686. χ_f is taken 50 M after the merger (t = 975.145 M) and does not use these samples. The N=28 data have no such samples. The cause has not been investigated.
 - Between the merger and t = 1700 M, the centroid of the common horizon moves by 2.83 M in this run, against 0.31 M in the N=28 run. The cause has not been investigated.
 - The peak memory comes from samples about 31 s apart, so shorter peaks may be missed.
 - No convergence study. This dataset compares two runs that differ in resolution, in the size of the inner patch and in software version (Cactus 4.18.0 here, 4.3.0 in the N=28 run); such a pair cannot give a convergence order.
