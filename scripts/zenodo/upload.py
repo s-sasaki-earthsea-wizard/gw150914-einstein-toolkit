@@ -278,6 +278,9 @@ def check_sources(packaging: Dict[str, Any], paths: Sequence[Path]) -> List[str]
     problems = []
     for path in paths:
         path = path.resolve()
+        if not path.is_file():
+            problems.append(f"{path}: not found")
+            continue
         top = subprocess.run(["git", "-C", str(path.parent), "rev-parse", "--show-toplevel"],
                              capture_output=True, text=True)
         if top.returncode != 0:
@@ -422,7 +425,7 @@ def publish(client: ZenodoClient, env: str, state_path: Path, package_dir: Path,
 
     - ``confirm`` が記録したドラフトの id と一致する
     - ``archive_sha256`` (レビューした tar.xz の sha256) が手元の tar.xz と一致する
-    - パッケージが未コミットの変更なしで作られている
+    - パッケージが未コミットの変更なしで作られ、両レポートがパッケージと同じ commit で作られている
     - サーバー上のファイルとメタデータが手元と一致する
     """
     state = load_state(state_path, env)
@@ -434,8 +437,15 @@ def publish(client: ZenodoClient, env: str, state_path: Path, package_dir: Path,
     if archive_sha256 != actual:
         raise ZenodoError(f"refusing to publish: {ARCHIVE} is sha256 {actual}, "
                           f"not the reviewed {archive_sha256}; pass --archive-sha256 with the reviewed hash")
-    if read_packaging(package_dir).get("uncommitted_changes") is not False:
+    packaging = read_packaging(package_dir)
+    if packaging.get("uncommitted_changes") is not False:
         raise ZenodoError("refusing to publish a package built with uncommitted changes (--allow-dirty)")
+    # --allow-dirty なら作業ツリーがクリーンでも、別の版や dirty のレポートが入りうる
+    reports = packaging.get("report_revisions")
+    if not isinstance(reports, dict) or not reports or not all(
+            isinstance(v, str) and len(v) >= 7 and packaging["revision"].startswith(v) for v in reports.values()):
+        raise ZenodoError(f"refusing to publish: the reports were not all generated at the packaging revision "
+                          f"{packaging['revision'][:12]}: {reports}")
     dep, problems = _check_draft(client, state["id"], package_dir, metadata)
     if dep.get("submitted"):
         raise ZenodoError(f"deposition {state['id']} is already published")

@@ -477,9 +477,14 @@ def _write_sums(pkg: Path) -> None:
 
 
 def _build_package(pkg: Path, readme: str = "content of README.md\n", revision: str = HEAD,
-                   uncommitted: bool = False, inner_readme: Optional[str] = None) -> Path:
+                   uncommitted: bool = False, inner_readme: Optional[str] = None,
+                   reports: Any = "same") -> Path:
     """tar.xz (中に README.md と PROVENANCE.json) と、外の README.md、SHA256SUMS を作る."""
-    prov = json.dumps({"packaging": {"revision": revision, "uncommitted_changes": uncommitted}}).encode()
+    if reports == "same":
+        reports = {"reports/n28-comparison/pass_fail.json": revision[:12],
+                   "reports/ligo-comparison/ligo_comparison.json": revision[:12]}
+    prov = json.dumps({"packaging": {"revision": revision, "uncommitted_changes": uncommitted,
+                                     "report_revisions": reports}}).encode()
     members = [bp.Member("PROVENANCE.json", prov),
                bp.Member("README.md", (readme if inner_readme is None else inner_readme).encode())]
     pkg.mkdir(parents=True, exist_ok=True)
@@ -721,6 +726,18 @@ def test_publish_refuses_a_package_built_with_uncommitted_changes(tmp_path: Path
     assert not fake.deps[100]["submitted"]
 
 
+@pytest.mark.parametrize("reports", [{"a": HEAD[:12], "b": "fffffff"}, {"a": HEAD[:12] + "-dirty"},
+                                     {"a": "unknown"}, {"a": ""}, {}, None])
+def test_publish_refuses_reports_from_another_revision(tmp_path: Path, reports: Any) -> None:
+    pkg = _build_package(tmp_path / "pkg", reports=reports)  # 作業ツリーはクリーンでも --allow-dirty で梱包した
+    fake = FakeZenodo()
+    state = tmp_path / "state.json"
+    _draft(fake, state, pkg)
+    with pytest.raises(up.ZenodoError, match="reports were not all generated"):
+        _publish(fake, state, pkg)
+    assert not fake.deps[100]["submitted"]
+
+
 @pytest.mark.parametrize("change", ["inner_readme", "no_revision", "not_xz"])
 def test_read_packaging_rejects_mismatched_packages(tmp_path: Path, change: str) -> None:
     pkg = tmp_path / "pkg"
@@ -760,6 +777,9 @@ def test_preflight_checks_the_metadata_against_the_packaging_revision(tmp_path: 
     old = _build_package(tmp_path / "old", revision="f" * 40)
     with pytest.raises(up.ZenodoError, match="not found at the packaging revision"):
         up.preflight(old, src["metadata"], src["description"])
+    src["description"].unlink()  # git には残っているが、手元には無い
+    with pytest.raises(up.ZenodoError, match="description.html: not found"):
+        up.preflight(pkg, src["metadata"], src["description"])
 
 
 @pytest.mark.parametrize("command", ["draft", "status", "publish"])
