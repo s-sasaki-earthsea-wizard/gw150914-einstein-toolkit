@@ -313,7 +313,8 @@ make compare-ligo-host SIM_N16_LIGO_DIRS=<N=16 run dir(s)>
 ```
 
 Outputs go to `reports/ligo/`: `ligo_comparison.json`, `parameters.md`
-and four plots.
+and four plots. `make ligo-figures` copies the plots and the table to
+[`docs/figures/phase6/`](docs/figures/phase6/), which is versioned.
 
 ## Project status
 
@@ -331,7 +332,7 @@ and four plots.
 | 3c-4 | Stage C run (1000 → 1700 M, +27.9 h) ([#3](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/3)) | ✅ Done (27h54m, 1700.01 M, peak 22.79 GiB) |
 | 4 | Orbit/waveform extraction + Zenodo N=28 comparison ([#4](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/4)) | ✅ Done (Stage A/B/C all overall_pass=True; ψ4 peak amplitude -1.79% / peak time -0.28 M) |
 | 5 | 3D visualisation (optional, [#5](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/5)) | Not started |
-| 6 | Comparison with LIGO observations ([#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27)) | 🚧 In progress (pipeline validated on Zenodo N=28; waiting for the N=16 full run) |
+| 6 | Comparison with LIGO observations ([#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27)) | ✅ Done (N=16 full run 0 → 1700 M in one launch, 84h42m; χ_eff and χ_f within LIGO's 90% intervals; fit R² 0.75 / 0.72 against the PRL Fig. 1 data, same as N=28) |
 
 ## References
 

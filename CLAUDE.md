@@ -92,7 +92,8 @@
 | 3c-4 | Stage C (1000 → 1700 M, +4.7 日) | [#3](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/3) | ✅ 完了 (2026-05-01、27h54m, 1700.01 M, peak 22.79 GiB) |
 | 4 | 軌道・波形の抽出とプロット (+ Zenodo N=28 比較) | [#4](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/4) | ✅ 完了 (2026-05-01、Stage A/B/C 比較完了、Stage C overall_pass=True、ψ4 peak 含む全 7 check pass) |
 | 5 | 3D 可視化（オプション） | [#5](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/5) | 未着手 |
-| 6 | LIGO 観測データ (GWOSC) との比較 | [#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27) | 🚧 進行中 (Zenodo N=28 でパイプライン確認済み、N=16 通し run 完走待ち) |
+| 3c-5 | N=16 通し run (0 → 1700 M、1 回の起動) | - | ✅ 完了 (2026-12-15、84h42m, 1700.013 M, peak 29.71 GiB) |
+| 6 | LIGO 観測データ (GWOSC) との比較 | [#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27) | ✅ 完了 (2026-12-15、N=16 / N=28 とも χ_eff・χ_f が 90% 区間内、Fig.1 データへのフィット R² 0.75 / 0.72) |
 
 **Phase 3 の分割方針**: 公式 GW150914.rpar は N=28 前提の grid 設計で N<28
 では crash する（Issue #9）。grid 改変と本番実行を同時に debug すると切り分けが
@@ -759,6 +760,39 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
   (rpar の選択)
 - Fig.1 風の図で 0.25–0.33 s の自前 NR の振幅が LIGO NR より大きい。フィルタの違い
   (こちらは Butterworth の filtfilt、LIGO は notch 込み) によるとみているが未確認
+
+### N=16 通し run での結果 (2026-12-15, Issue #27 完了)
+
+通し run: `make resume-gw150914-n16-stage-c` を checkpoint 無しの clean start で 1 回起動
+(`.session-notes/full-run.sh`、2026-12-12 06:29 開始)。出力は
+`~/gw150914-output/gw150914-n16-full` (完走後に `gw150914-n16-stage-c` から改名)。
+
+| 指標 | 値 |
+| --- | --- |
+| wall time | 84h42m (5082 分)。merger 前 16.5 M/h、merger 後 27 M/h |
+| peak メモリ | 29.71 GiB |
+| 終了 | `Terminating due to cctk_final_time at t = 1700.013462` |
+| 出力 | puncturetracker / QLM / ψ4 とも t = 0 → 1699.95 M、欠損なし (最大間隔 = 出力 1 回分 0.96 M) |
+
+- **merger 時刻 925.145 M は stage 分割 run と完全に一致**。Stage C 比較 (`compare-stage-c-host`
+  に通し run の 1 ディレクトリを渡す) の 7 check と self-consistency も前回と同じ値で全 pass
+- **軌道数を t = 0 から直接数えられた**: N=16 = 6.26、N=28 = 6.12 (公式 6)。
+  stage 分割 run では 99 → 261 M の puncturetracker 欠損のため 261 M 以降の 5.08 しか出せなかった。
+  欠損は trigger 仕様ではなく中断・再開で失われたもの (通し run では起きない)
+
+| 項目 (LIGO 比較) | N=16 H1 | N=16 L1 | N=28 H1 | N=28 L1 |
+| --- | ---: | ---: | ---: | ---: |
+| 白色化 strain へのフィット R² | 0.58 | 0.46 | 0.58 | 0.46 |
+| PRL Fig.1 observed へのフィット R² | 0.75 | 0.72 | 0.75 | 0.72 |
+| LIGO NR (fig1-waveform) へのフィット R² | 0.90 | 0.90 | 0.90 | 0.90 |
+| 振幅倍率 | 0.54 | 0.44 | 0.54 | 0.44 |
+
+- N=16 の H1 − L1: Δt = +7.00 ms、Δφ = −2.88 rad (N=28 は +7.10 ms、−2.95 rad)
+- パラメータ: N=16 の χ_f = 0.693、χ_eff = −0.034 はいずれも 90% 区間内、M_f/M = 0.9518
+- 観測データへの当てはまりは N=16 と N=28 で区別できない。merger 時刻の +2.94% のずれは
+  時刻・位相のフィットに吸収され、検出器の雑音に比べて小さい
+- 図とパラメータ表は `make ligo-figures` で `docs/figures/phase6/` にコピーして git 管理
+  (JSON はホームの絶対パスを含むので入れない)
 
 ## 成果物の扱い
 
