@@ -39,6 +39,7 @@ from typing import Any
 import numpy as np
 
 from . import _simdir
+from ._revision import git_revision
 from .compare_stage_a import (
     TARGET_TIME_SNAP_TOLERANCE_M,
     _check_abs,
@@ -501,6 +502,7 @@ def build_report(
 
     return {
         "stage": "B",
+        "revision": git_revision(),
         "target_time_M": target_time_M,
         "post_merger_delta_M": post_merger_delta_M,
         "pre_merger_window_M": pre_merger_window_M,
@@ -570,6 +572,7 @@ def main(argv: list[str] | None = None) -> int:
                 output_dir=args.plot_dir,
                 target_time_M=args.target_time,
                 psi4_radius=args.psi4_radius,
+                revision=report["revision"],
             )
             print(f"[compare_stage_b] wrote plots to: {args.plot_dir}")
         except ImportError as e:

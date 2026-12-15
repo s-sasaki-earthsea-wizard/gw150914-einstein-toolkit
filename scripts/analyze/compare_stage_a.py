@@ -36,6 +36,7 @@ from typing import Any
 import numpy as np
 
 from . import _simdir, load_simulation, load_zenodo_n28
+from ._revision import git_revision
 
 TARGET_TIME_M = 100.0
 PSI4_DEFAULT_RADIUS = 100.0
@@ -407,6 +408,7 @@ def build_report(
 
     return {
         "stage": "A",
+        "revision": git_revision(),
         "target_time_M": t_target,
         "psi4_extraction_radius_M": psi4_radius,
         "n16_dir": str(n16_dir),
@@ -475,6 +477,7 @@ def main(argv: list[str] | None = None) -> int:
                 n16_dir=args.n16_dir, n28_dir=args.n28_dir,
                 output_dir=args.plot_dir, t_target=args.target_time,
                 psi4_radius=args.psi4_radius,
+                revision=report["revision"],
             )
             print(f"[compare_stage_a] wrote plots to: {args.plot_dir}")
         except ImportError as e:
