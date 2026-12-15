@@ -146,12 +146,14 @@ def plot_prl_fig1(report: dict[str, Any], arrays: dict[str, Any], path: Path) ->
 def plot_nr_strain(report: dict[str, Any], arrays: dict[str, Any], path: Path) -> None:
     fig, ax = plt.subplots(figsize=(9, 3.2))
     for i, (label, sim) in enumerate(arrays["sims"].items()):
-        ax.plot(sim["t_s"], sim["h"].real * 1e21, color=_sim_color(label, i), lw=1.0, label=label)
+        # 白黒でも見分けられるよう、N=28 だけ破線にする
+        ls = "--" if label == "N=28 (Zenodo)" else "-"
+        ax.plot(sim["t_s"], sim["h"].real * 1e21, color=_sim_color(label, i), lw=1.0, ls=ls, label=label)
     a = report["assumptions"]
     ax.set_xlabel("time from peak |h| [s]")
     ax.set_ylabel(r"$h_+$ [$10^{-21}$]")
     ax.set_title(f"NR strain, modes (2,±2), r = {a['extraction_radius_M']:.0f} M, "
-                 f"M_det = {a['m_det_msun']:.1f} Msun, d_L = {a['distance_mpc']:.0f} Mpc, face-off",
+                 f"M_det = {a['m_det_msun']:.2f} Msun, d_L = {a['distance_mpc']:.0f} Mpc, face-off",
                  fontsize=9)
     ax.legend(fontsize=7)
     ax.grid(alpha=0.3)

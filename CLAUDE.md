@@ -94,6 +94,7 @@
 | 5 | 3D 可視化（オプション） | [#5](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/5) | 未着手 |
 | 3c-5 | N=16 通し run (0 → 1700 M、1 回の起動) | - | ✅ 完了 (2026-12-15、84h42m, 1700.013 M, peak 29.71 GiB) |
 | 6 | LIGO 観測データ (GWOSC) との比較 | [#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27) | ✅ 完了 (2026-12-15、N=16 / N=28 とも χ_eff・χ_f が 90% 区間内、Fig.1 データへのフィット R² 0.75 / 0.72) |
+| - | N=16 データセットの Zenodo 公開 | [#29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29) | 🚧 作業中 (パッケージ作成済み、sandbox で予行) |
 
 **Phase 3 の分割方針**: 公式 GW150914.rpar は N=28 前提の grid 設計で N<28
 では crash する（Issue #9）。grid 改変と本番実行を同時に debug すると切り分けが
@@ -822,6 +823,95 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
 - 図には N=28 データの出典 (著者、DOI、CC BY 4.0) と生成元の commit SHA (12 桁) を入れている
 - 図とパラメータ表は `make ligo-figures` で `docs/figures/phase6/` にコピーして git 管理
   (JSON はホームの絶対パスを含むので入れない)
+
+## Zenodo 公開メモ (N=16 データセット, Issue #29)
+
+### 構成
+
+- 置き場所: `zenodo/gw150914-n16-v1/` に `README.md` (データセットの説明、英語)、
+  `metadata.json` (Zenodo のメタデータ)、`description.html` (Zenodo の abstract)、
+  `run-info.json` (run の事実と rpar からの変更点)、`thorn-commits.tsv` (79 repo の commit)
+- スクリプト: `scripts/zenodo/build_package.py` (パッケージ作成)、`scripts/zenodo/upload.py`
+  (Zenodo deposit API)。make ターゲットは `makefiles/zenodo.mk`
+- アップロードするファイルは `GW150914_16.tar.xz` + 最上位の `README.md` / `SHA256SUMS` の 3 つ。
+  公式 N=28 レコードは同じ中身を 3 形式で並べているが、こちらは tar.xz だけ (Syota さん判断)
+- アーカイブの中身: 出力 24 ファイル (無改変)、stdout、コンテナのメモリログ、N=28 比較と
+  LIGO 比較のレポート、`PROVENANCE.json`
+- 入れないもの: rpar と生成 `.par` (rpar に著作権表示はあるがライセンスの付与が無い。
+  `par/GW150914/README.md` 参照)、`formaline-jar.txt` (`.par` 全文を含む)、Formaline の
+  `cactus-source/` (thorn ごとのライセンス)、checkpoint、2D スライス
+- creators / affiliation / ORCID は既存のポスター (10.5281/zenodo.23673961) と同じ。
+  license は cc-by-4.0 (dataset の既定 cc-zero なので明示)。公式 N=28 は `references`、
+  本 repo のタグ `dataset-n16-v1.0.0` は `isSupplementedBy`、ET Kruskal は `isCompiledBy`
+
+### 再現性の担保
+
+- tar.xz はバイト単位で再現できる (PAX、mtime は run 終了時刻で固定、uid/gid 0、
+  エントリ順をソート、xz preset 9 extreme、単一スレッド)。`make zenodo-package-check` で確認。
+  一致するのは同じ Python と xz ライブラリで作り直したとき (PROVENANCE に Python の版を記録)
+- `make zenodo-reports` は `reports/.zenodo-reports.XXXXXX` に作り、梱包するファイルがすべて
+  そろったときだけ `ZENODO_REPORT_DIR` の `n28-comparison/` と `ligo-comparison/` を差し替える
+  (`build_package --swap-reports`)。差し替えの途中で失敗したら元の 2 つを戻す。
+  描画に失敗しても古い図は梱包されず、`reports/full_run` など他のレポートは消さない
+- レポートと図に書く revision は 12 桁の commit SHA (`git describe` だと tag を打つたびに変わり、
+  パッケージが再現しなくなる)。未コミットの変更があれば `-dirty`
+- レポート JSON の N=16 入力は、置き換える前に `--run-dir` を指す絶対パス 1 つであることを確かめる
+  (置き換え後の `GW150914_16/output` は run に依らず同じなので、置き換え済みの JSON は拒否する)
+- メモリログの最初と最後の標本が run の開始・終了から 5 分以上ずれていれば止める。
+  標本の時刻が前の標本より後でなければ (順序が崩れていれば) 行番号付きで止める
+- 作業ツリーに未コミットの変更があるとき、レポートの revision が HEAD と違う・dirty・unknown
+  のときは拒否する (`ALLOW_DIRTY=1` は予行専用)
+- `run-info.json` の終了時刻や peak メモリは stdout / メモリログと突き合わせ、合わなければ止める
+- JSON 中の run ディレクトリの絶対パスは `GW150914_16/output` に置き換え、それ以外の
+  絶対パスや `~` が (キーや文字列の途中も含めて) 残っていれば止める
+- stdout には hwloc が出す機種名・BIOS・カーネルの版とコンテナ ID が入っている (ユーザー名やホームのパスは無い)
+
+### アップロードの手順と安全策
+
+- 既定は `ZENODO_ENV=sandbox`。sandbox は本番と別アカウント・別トークン。sandbox の DOI は
+  登録されない (予約 DOI は `10.5281/zenodo.<id>` と表示されるが、ドラフト 661359 の DOI は doi.org で 404)。
+  **トークンは発行したサイト (sandbox.zenodo.org か zenodo.org) でしか通らない。** 取り違えると
+  無効なトークンと同じ 403 "Permission denied." になり、スコープ不足と区別できない
+- トークンは `~/.config/zenodo/sandbox-token` / `~/.config/zenodo/token` (chmod 600)。
+  group / other が読めると拒否し、表示もしない
+- ドラフトの id は `dist/zenodo/state/<dataset>-<env>.json` に残し、再実行では同じドラフトを
+  更新する。公開済みの deposition は再利用しない
+- どのコマンドも、手元の `SHA256SUMS` が tar.xz / README と一致すること、state の env が
+  `ZENODO_ENV` と同じことを確かめてから通信する
+- ファイルごとにサーバーが返す md5 をローカルと照合し、合わなければメタデータを書く前に止める
+- メタデータを書いたあと、サーバーが保存した値を読み直して `metadata.json` / description と比べる。
+  Zenodo は related_identifiers に `scheme` を足し、`imprint_publisher` / `prereserve_doi` /
+  `publication_date` を自分で付ける。他は送った値のまま返す (2026-12-15 に確認)。
+  この 3 つと `doi` 以外のキーがサーバー側にだけあれば (UI で足した contributors など) 食い違いとする
+- 通信の前に、tar.xz の中の README が外の README と同じこと、`metadata.json` / `description.html` が
+  PROVENANCE.json の packaging revision (パッケージを作った commit) のものと同じことを確かめる
+- トークンを付けて送るのは API と同じオリジンだけ (bucket の URL もサーバーの応答から来るため)
+- 公開は `make zenodo-publish CONFIRM=<deposition id> ARCHIVE_SHA256=<レビューした tar.xz の sha256>`。
+  id が state と一致し、sha256 が手元の tar.xz と一致し、パッケージが未コミットの変更なしで作られ、
+  両レポートの revision がパッケージを作った commit と同じで (`ALLOW_DIRTY=1` の予行で古いレポートを
+  入れたものを拒否するため)、
+  ドラフトが未公開で、ファイルとメタデータが手元と一致するときだけ実行する。sha256 は
+  `make zenodo-status` が表示する。**本番の公開は DOI が発行され取り消せないので、
+  Syota さんの明示の承認を得てから**
+- Zenodo では公開後もメタデータは編集できる。ファイルの差し替えは公開後 30 日以内のみで、
+  それ以降は新しい version になる
+- 公開日 (`publication_date`) の既定値はドラフトを作った日 (Zenodo のヘルプ、2026-12-16 に確認)。
+  `metadata.json` では指定しないので、本番のドラフトは公開する日に作る
+
+### 判明した事実 (2026-12-15)
+
+- **sphere_inner_radius の実際の値は 85.66 M** (Phase 3b-ii メモ参照)。以前の記述 77.10 M は誤り
+- 公式 N=28 の output-0000 には ah3 (common horizon) と拘束条件の出力が無い
+- common horizon の探索は iteration 212515 (t ≈ 800 M) から。初検出 925.145 M では ah1 / ah2 は
+  まだ個々のホライズン (重心が ah3 から 0.44 / 0.59 M)。936.709 M 以降は共通の出力時刻すべてで
+  重心が 1.5e-6 M、既約質量が 1.4e-7 M 以内で ah3 と一致する (完全一致する行は無い)
+- ringdown 後 (1200–1700 M) の |ψ4₂₂| (r = 100 M) は両解像度とも減衰が止まる。100 M 窓の中央値は
+  N=16 で 3–5e-7、N=28 で 4–6e-8 (6–11 倍)。以前の図は縦軸の下限 1e-7 で N=28 が切れていた
+- N=16 の common horizon の `qlm_spin[2]` は t = 929.963 / 930.927 M (merger の約 5 M 後) の 2 標本だけ符号が逆で、
+  χ = J/M² が −0.694 / −0.689 になる。大きさ、質量、`qlm_coordspinz[2]` は前後とつながっている。
+  χ_f (merger + 50 M = 975.145 M) には使わない。N=28 には無い。原因は調べていない (カードの Known limitations に記載)
+- merger から 1700 M までの common horizon 重心の移動は N=16 で 2.83 M、N=28 で 0.31 M。
+  原因は調べていない (データセットの README の Known limitations に記載)
 
 ## 成果物の扱い
 

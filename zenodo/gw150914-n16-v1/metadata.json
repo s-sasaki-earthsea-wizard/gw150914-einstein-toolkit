@@ -1,0 +1,55 @@
+{
+  "upload_type": "dataset",
+  "title": "GW150914 with the Einstein Toolkit: a low-resolution (N=16) run on one 16-core machine",
+  "creators": [
+    {
+      "name": "Sasaki, Syota",
+      "affiliation": "Earthsea Wizard Tech Lab",
+      "orcid": "0009-0006-4124-2649"
+    }
+  ],
+  "access_right": "open",
+  "license": "cc-by-4.0",
+  "version": "1.0.0",
+  "language": "eng",
+  "keywords": [
+    "GW150914",
+    "numerical relativity",
+    "binary black hole",
+    "gravitational waves",
+    "Einstein Toolkit",
+    "low resolution"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.5281/zenodo.155394",
+      "relation": "references",
+      "resource_type": "dataset"
+    },
+    {
+      "identifier": "https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/tree/dataset-n16-v1.0.0",
+      "relation": "isSupplementedBy",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "10.5281/zenodo.15520463",
+      "relation": "isCompiledBy",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "10.1103/PhysRevLett.116.061102",
+      "relation": "references",
+      "resource_type": "publication-article"
+    },
+    {
+      "identifier": "10.1103/PhysRevX.9.031040",
+      "relation": "references",
+      "resource_type": "publication-article"
+    },
+    {
+      "identifier": "10.1016/j.softx.2021.100658",
+      "relation": "references",
+      "resource_type": "publication-article"
+    }
+  ]
+}

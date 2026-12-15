@@ -303,6 +303,54 @@ make compare-ligo-host SIM_N16_LIGO_DIRS=<N=16 の run ディレクトリ>
 出力は `reports/ligo/` に `ligo_comparison.json`、`parameters.md`、図 4 枚。
 `make ligo-figures` で図と表を git 管理の [`docs/figures/phase6/`](../docs/figures/phase6/) にコピーする。
 
+### N=16 データセットの Zenodo 公開
+
+N=16 通し run の診断出力を、公式 N=28 レコードの低解像度版として Zenodo に出す準備
+([Issue #29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29))。
+データセットの説明 (英語)、Zenodo のメタデータ、run の記録は
+[`zenodo/gw150914-n16-v1/`](../zenodo/gw150914-n16-v1/) にある。
+
+アップロードするのは `GW150914_16.tar.xz` と、最上位の `README.md`、`SHA256SUMS` の 3 つ。
+アーカイブには run の ASCII / HDF5 診断出力 (ホライズン、パンクチャ、準局所量、ψ4 の多重極、
+拘束条件、メモリ)、`cactus_sim` の stdout、コンテナのメモリログ、N=28 比較と LIGO 比較の
+レポート、`PROVENANCE.json` が入る。
+rpar と生成した `.par`、Formaline のソースアーカイブ、checkpoint、2D スライスは入れない。
+
+```bash
+make zenodo-package        # 比較レポートを作り直してから dist/zenodo/gw150914-n16-v1/ を作る
+make zenodo-package-check  # 別の場所に作り直してバイト単位で比べる
+make zenodo-draft          # Zenodo sandbox にドラフトを作る・更新する。md5 をすべて照合する
+make zenodo-status         # ドラフトの状態、パッケージとの一致、tar.xz の sha256 を表示する
+
+# sandbox での予行のあと
+make zenodo-draft ZENODO_ENV=production
+make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id> ARCHIVE_SHA256=<レビューした sha256>
+                           # DOI が発行され、取り消せない
+```
+
+- パッケージはバイト単位で再現できる。`make zenodo-package` は、未コミットの変更がある
+  作業ツリーや、別のリビジョンで作ったレポートを拒否する (`ALLOW_DIRTY=1` は予行専用で、
+  この検査を飛ばす)
+- トークンは `~/.config/zenodo/sandbox-token` と `~/.config/zenodo/token` から読む。
+  group や other が読めるパーミッションだと拒否する。スクリプトはトークンを表示しない
+- ドラフトの id は `dist/zenodo/state/` に残すので、`make zenodo-draft` をもう一度実行しても
+  新しいドラフトは作らず、同じドラフトを更新する
+- どのコマンドも、通信の前に次を確かめる: 手元の `SHA256SUMS` が 2 ファイルと一致する、
+  アーカイブの中の README が外の README と同じ、`metadata.json` / `description.html` が
+  パッケージを作った commit のものと同じ、state ファイルが `ZENODO_ENV` のもの
+- `zenodo-draft` / `zenodo-status` / `zenodo-publish` はドラフトのファイルとメタデータを
+  パッケージと比べる。サーバー側にだけあるメタデータのキー (Web の画面で足した contributors など)
+  も食い違いとして扱う
+- `zenodo-publish` はレビューしたアーカイブの sha256 も要求し、未コミットの変更ありで作った
+  パッケージや、別のリビジョンのレポートを入れたパッケージは拒否する
+- `make zenodo-reports` は一時ディレクトリに作り、レポートがすべてそろったときだけ
+  `n28-comparison/` と `ligo-comparison/` を差し替える。差し替えの途中で失敗したら元の 2 つを戻す
+- アーカイブは、同じ Python と xz ライブラリで作り直せばバイト単位で一致する
+- メタデータは本リポジトリのタグ `dataset-n16-v1.0.0` にリンクする
+- Zenodo は公開日をドラフトを作った日にする
+  ([Zenodo のヘルプ](https://help.zenodo.org/docs/deposit/describe-records/publication-date/))。
+  本番のドラフトは公開する日に作る
+
 ## 進捗状況
 
 | Phase | 内容 | 状態 |
@@ -320,6 +368,7 @@ make compare-ligo-host SIM_N16_LIGO_DIRS=<N=16 の run ディレクトリ>
 | 4 | 軌道・波形の抽出とプロット + Zenodo N=28 比較 ([#4](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/4)) | ✅ 完了 (Stage A/B/C 全 overall_pass=True、ψ4 peak amplitude -1.79% / peak time -0.28 M) |
 | 5 | 3D 可視化（オプション, [#5](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/5)) | 未着手 |
 | 6 | LIGO 観測データとの比較 ([#27](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/27)) | ✅ 完了 (N=16 を 0 → 1700 M まで 1 回の起動で通し実行、84h42m。χ_eff・χ_f は LIGO の 90% 区間内、PRL Fig.1 データへのフィット R² 0.75 / 0.72 で N=28 と同じ) |
+| - | N=16 run のデータセットを Zenodo で公開 ([#29](https://github.com/s-sasaki-earthsea-wizard/gw150914-einstein-toolkit/issues/29)) | 🚧 作業中 (パッケージ作成済み、sandbox のドラフトをレビュー中) |
 
 ## 参考資料
 
