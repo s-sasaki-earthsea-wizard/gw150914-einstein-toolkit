@@ -30,9 +30,9 @@ import numpy as np
 
 from . import _simdir
 
-# N=28 は公式 Zenodo レコード (CC BY 4.0) のデータ。図が単独で転載されても出典が残るよう図に書く
+# N=28 は公式 Zenodo レコード (CC BY 4.0) のデータ。図が単独で転載されても出典と加工の有無が残るよう図に書く
 N28_CREDIT = (
-    "N=28: B. Wardell, I. Hinder, E. Bentivegna, \"Simulation of GW150914 binary black hole merger "
+    "N=28 curves: derived by this repository's scripts from B. Wardell, I. Hinder, E. Bentivegna, \"Simulation of GW150914 binary black hole merger "
     "using the Einstein Toolkit\", Zenodo, doi:10.5281/zenodo.155394 (CC BY 4.0). "
     "N=16: this project's run. "
 )
@@ -120,18 +120,20 @@ def generate_plots(
             # common horizon 内で意味を失う)
             t_cut = t_m if not np.isnan(t_m) else t_plot_max
             mask = t <= t_cut
-            ax.plot(x1[mask], y1[mask], color="C0", lw=0.8, label="BH1")
-            ax.plot(x2[mask], y2[mask], color="C3", lw=0.8, label="BH2")
+            # Okabe-Ito の青と朱 (色覚の違いで見分けられる)。merger の印は線と同化しないよう黒
+            ax.plot(x1[mask], y1[mask], color="#0072B2", lw=0.8, label="BH1")
+            ax.plot(x2[mask], y2[mask], color="#D55E00", lw=0.8, ls="--", label="BH2")
             ax.scatter([x1[mask][0], x2[mask][0]], [y1[mask][0], y2[mask][0]],
                        color="black", s=20, zorder=3, label="start")
             ax.scatter([x1[mask][-1], x2[mask][-1]], [y1[mask][-1], y2[mask][-1]],
-                       color="red", s=30, marker="x", zorder=3, label="merger")
+                       color="black", s=30, marker="x", zorder=3, label="merger")
         ax.set_xlabel("x [M]")
         ax.set_ylabel("y [M]")
-        ax.set_title(f"Orbit trajectory ({label})")
+        ax.set_title(label)
         ax.set_aspect("equal", adjustable="datalim")
         ax.grid(alpha=0.3)
         ax.legend(loc="upper right")
+    fig.suptitle("Puncture tracks in the orbital plane, up to the first common horizon")
     _save(fig, output_dir / "orbit_trajectory.png", revision)
     plt.close(fig)
 
@@ -152,8 +154,8 @@ def generate_plots(
     if not np.isnan(t_merger_n16):
         ax.axvline(t_merger_n16, color="C1", ls=":", alpha=0.5, label=f"N=16 merger = {t_merger_n16:.1f} M")
     ax.set_xlabel("cctk_time [M]")
-    ax.set_ylabel("Orbital separation D [M]")
-    ax.set_title("Orbital separation D(t) (full inspiral)")
+    ax.set_ylabel("Puncture coordinate separation D [M]")
+    ax.set_title("Coordinate separation of the punctures in the orbital plane, D(t)")
     ax.legend()
     ax.grid(alpha=0.3)
     _save(fig, output_dir / "orbit_separation.png", revision)
@@ -223,7 +225,7 @@ def generate_plots(
         m16p = t16p <= t_plot_max
         ax.plot(t16p[m16p], re16[m16p], label="N=16 (this run)", color="C1", lw=0.8, ls="--")
     ax.set_xlabel("cctk_time [M]")
-    ax.set_ylabel(f"Re ψ4_22 at r={psi4_radius} M")
+    ax.set_ylabel(f"Re ψ4_22 at r={psi4_radius} M [M⁻²]")
     ax.set_title(f"Re ψ4_22 (r={psi4_radius} M, full inspiral + ringdown)")
     ax.legend()
     ax.grid(alpha=0.3)
@@ -245,7 +247,7 @@ def generate_plots(
     # N=28 の ringdown 後は 1e-8 台まで下がるので、それが見える下限にする
     ax.set_ylim(bottom=1e-9)
     ax.set_xlabel("cctk_time [M]")
-    ax.set_ylabel(f"|ψ4_22| at r={psi4_radius} M (log)")
+    ax.set_ylabel(f"|ψ4_22| at r={psi4_radius} M [M⁻²] (log)")
     ax.set_title(f"|ψ4_22| (r={psi4_radius} M, log scale, full evolution)")
     ax.legend()
     ax.grid(alpha=0.3, which="both")
@@ -274,7 +276,7 @@ def generate_plots(
         ax.axvline(0.0, color="green", ls=":", alpha=0.7, label="merger (ah3 first detect)")
         ax.set_yscale("log")
         ax.set_xlabel("t − t_merger [M]")
-        ax.set_ylabel(f"|ψ4_22| at r={psi4_radius} M (log)")
+        ax.set_ylabel(f"|ψ4_22| at r={psi4_radius} M [M⁻²] (log)")
         ax.set_title("|ψ4_22| merger-aligned overlay (log scale)")
         ax.legend()
         ax.grid(alpha=0.3, which="both")
@@ -293,8 +295,8 @@ def generate_plots(
             ax.plot(x16[mask], d16[mask], label="N=16 (this run)", color="C1", lw=1.2, ls="--")
         ax.axvline(0.0, color="green", ls=":", alpha=0.7, label="merger")
         ax.set_xlabel("t − t_merger [M]")
-        ax.set_ylabel("Orbital separation D [M]")
-        ax.set_title("Orbital separation merger-aligned overlay")
+        ax.set_ylabel("Puncture coordinate separation D [M]")
+        ax.set_title("Coordinate separation of the punctures, merger-aligned")
         ax.legend()
         ax.grid(alpha=0.3)
         _save(fig, output_dir / "orbit_separation_aligned.png", revision)
@@ -324,8 +326,8 @@ def generate_plots(
         ax.axhline(0.95, color="green", ls=":", alpha=0.5, label="official M_f=0.95")
         ax.set_ylabel("Common horizon mass M_h [M]")
         ax.set_ylim(0.945, 0.96)
-        ax.set_title(f"Extended ringdown (merger-aligned, t∈[{ringdown_t_min:.0f}, {ringdown_t_max:.0f}] M)")
-        ax.legend(loc="center right")
+        ax.set_title(f"Extended ringdown (merger-aligned, t − t_merger ∈ [{ringdown_t_min:.0f}, {ringdown_t_max:.0f}] M)")
+        ax.legend(loc="lower right")
         ax.grid(alpha=0.3)
 
         # χ panel
@@ -348,7 +350,7 @@ def generate_plots(
         ax.set_xlabel("t − t_merger [M]")
         ax.set_ylabel("χ = J/M²")
         ax.set_ylim(0.65, 0.72)
-        ax.legend(loc="center right")
+        ax.legend(loc="upper right")
         ax.grid(alpha=0.3)
 
         _save(fig, output_dir / "ringdown_aligned.png", revision)
