@@ -795,8 +795,10 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
 
 - N=16 の H1 − L1: Δt = +7.00 ms、Δφ = −2.88 rad (N=28 は +7.10 ms、−2.95 rad)
 - パラメータ: N=16 の χ_f = 0.693、χ_eff = −0.034 はいずれも 90% 区間内、M_f/M = 0.9518
-- 観測データへの当てはまりは N=16 と N=28 で区別できない。merger 時刻の +2.94% のずれは
-  時刻・位相のフィットに吸収され、検出器の雑音に比べて小さい
+- 観測データへの当てはまり (R²) は N=16 と N=28 で小数 2 桁まで同じ。テンプレートはそれぞれ自分の |h| ピークを
+  原点にしてからフィットするので、merger 時刻の +2.94% (26.4 M ≈ 9.4 ms) のずれはフィットの前に消えている。
+  フィットした時刻ずれの差は 0.5 ms (PRL Fig.1、H1)。データが 2 つの波形を区別できるかは調べていない
+  (2026-12-15 のレビューで訂正。以前は「フィットに吸収される」と書いていた)
 - 図とパラメータ表は `make ligo-figures` で `docs/figures/phase6/` にコピーして git 管理
   (JSON はホームの絶対パスを含むので入れない)
 
@@ -825,9 +827,13 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
 - tar.xz はバイト単位で再現できる (PAX、mtime は run 終了時刻で固定、uid/gid 0、
   エントリ順をソート、xz preset 9 extreme、単一スレッド)。`make zenodo-package-check` で確認。
   一致するのは同じ Python と xz ライブラリで作り直したとき (PROVENANCE に Python の版を記録)
-- `make zenodo-reports` は出力先 (`reports/` の下に限る) を消してから作る。描画に失敗したとき
-  古い図が梱包されないように
-- レポート JSON の N=16 入力 (`n16_dir` / `sims.N=16`) が `--run-dir` を指していなければ止める
+- `make zenodo-reports` は `reports/.zenodo-reports.XXXXXX` に作り、梱包するファイルがすべて
+  そろったときだけ `ZENODO_REPORT_DIR` の `n28-comparison/` と `ligo-comparison/` を差し替える。
+  描画に失敗しても古い図は梱包されず、`reports/full_run` など他のレポートは消さない
+- レポートと図に書く revision は 12 桁の commit SHA (`git describe` だと tag を打つたびに変わり、
+  パッケージが再現しなくなる)。未コミットの変更があれば `-dirty`
+- レポート JSON の N=16 入力が `--run-dir` 1 つだけでなければ止める
+  (`n16_dir` は `["GW150914_16/output"]`、`sims.N=16` は `"GW150914_16/output"` になる)
 - メモリログの最初と最後の標本が run の開始・終了から 5 分以上ずれていれば止める
 - 作業ツリーに未コミットの変更があるとき、レポートの revision が HEAD と違う・dirty・unknown
   のときは拒否する (`ALLOW_DIRTY=1` は予行専用)
@@ -850,11 +856,17 @@ Self-consistency (拡張 ringdown 窓 50-500 M, 467 サンプル):
   `ZENODO_ENV` と同じことを確かめてから通信する
 - ファイルごとにサーバーが返す md5 をローカルと照合し、合わなければメタデータを書く前に止める
 - メタデータを書いたあと、サーバーが保存した値を読み直して `metadata.json` / description と比べる。
-  Zenodo は related_identifiers に `scheme` を足すだけで、他は送った値のまま返す (2026-12-15 に確認)
+  Zenodo は related_identifiers に `scheme` を足し、`imprint_publisher` / `prereserve_doi` /
+  `publication_date` を自分で付ける。他は送った値のまま返す (2026-12-15 に確認)。
+  この 3 つと `doi` 以外のキーがサーバー側にだけあれば (UI で足した contributors など) 食い違いとする
+- 通信の前に、tar.xz の中の README が外の README と同じこと、`metadata.json` / `description.html` が
+  PROVENANCE.json の packaging revision (パッケージを作った commit) のものと同じことを確かめる
 - トークンを付けて送るのは API と同じオリジンだけ (bucket の URL もサーバーの応答から来るため)
-- 公開は `make zenodo-publish CONFIRM=<deposition id>`。id が state と一致し、ドラフトが未公開で、
-  ファイルとメタデータが手元と一致するときだけ実行する。**本番の公開は DOI が発行され取り消せない
-  ので、Syota さんの明示の承認を得てから**
+- 公開は `make zenodo-publish CONFIRM=<deposition id> ARCHIVE_SHA256=<レビューした tar.xz の sha256>`。
+  id が state と一致し、sha256 が手元の tar.xz と一致し、パッケージが未コミットの変更なしで作られていて、
+  ドラフトが未公開で、ファイルとメタデータが手元と一致するときだけ実行する。sha256 は
+  `make zenodo-status` が表示する。**本番の公開は DOI が発行され取り消せないので、
+  Syota さんの明示の承認を得てから**
 - Zenodo では公開後もメタデータは編集できる。ファイルの差し替えは公開後 30 日以内のみで、
   それ以降は新しい version になる
 

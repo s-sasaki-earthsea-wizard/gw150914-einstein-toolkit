@@ -131,13 +131,14 @@ The (2, ±2) modes of the strain at r = 500 M, obtained from ψ4 by fixed-freque
 | PRL 116, 061102 Fig. 1 data (35–350 Hz) | 0.75 | 0.72 | 0.75 | 0.72 |
 
 The amplitude is fitted, not predicted.
-With time, amplitude and phase fitted separately in each detector, N=16 and N=28 give the same R² to two decimal places; the fit absorbs the 2.94 % difference in merger time.
+Each template is referenced to its own strain-amplitude peak before time, amplitude and phase are fitted independently in each detector.
+The fitted R² values of N=16 and N=28 agree to two decimal places.
 Whether the data could distinguish the two waveforms was not studied.
 
 ## Known limitations
 
 - The resolution is low. The merger comes 2.94 % later than in the N=28 run.
-- From t = 1200 M to 1700 M, \|ψ4₂₂\| at r = 100 M no longer decays in either run. Its median over 100 M windows is 3–5 × 10⁻⁷ in this run (single samples up to 1.3 × 10⁻⁶) and 4–6 × 10⁻⁸ in the N=28 run, 6–11 times lower (`reports/n28-comparison/plots/psi4_22_amplitude.png`). The cause has not been investigated.
+- From t = 1200 M to 1700 M, \|ψ4₂₂\| at r = 100 M stops decaying in both runs and fluctuates around a late-time level. Its median over 100 M windows is 3–5 × 10⁻⁷ in this run (single samples up to 1.3 × 10⁻⁶) and 4–6 × 10⁻⁸ in the N=28 run, 6–11 times lower (`reports/n28-comparison/plots/psi4_22_amplitude.png`). The cause has not been investigated.
 - ψ4 is extracted at finite radii and not extrapolated to infinity.
 - The common horizon is searched for only from iteration 212515 (t ≈ 800 M) and first found at 925.145 M. At that time `ah1` and `ah2` are still the individual horizons, with centroids 0.44 M and 0.59 M from that of `ah3`. From t = 936.709 M on, at every output time shared with `ah3`, their centroids agree with it to 1.5 × 10⁻⁶ M and their irreducible masses to 1.4 × 10⁻⁷ M, so `ah1` and `ah2` no longer describe the individual black holes.
 - Between the merger and t = 1700 M, the centroid of the common horizon moves by 2.83 M in this run, against 0.31 M in the N=28 run. The cause has not been investigated.
@@ -175,8 +176,11 @@ To compare a run with the N=28 data and with LIGO:
 
 ```bash
 make fetch-zenodo-n28 extract-zenodo-n28 fetch-gwosc
-make zenodo-reports ZENODO_RUN_DIR=<output directory of the run> ZENODO_REPORT_DIR=reports/<new name>
+make zenodo-reports ZENODO_RUN_DIR="$HOME/gw150914-output/gw150914-n16-stage-c" ZENODO_REPORT_DIR=reports/n16-rerun
 ```
+
+`ZENODO_RUN_DIR` is the run's output directory (`$HOME/gw150914-output` unless `SIM_OUTPUT_DIR` was changed).
+`zenodo-reports` writes into a temporary directory and, once every report file is there, replaces only `n28-comparison/` and `ligo-comparison/` in `ZENODO_REPORT_DIR`.
 
 `make zenodo-package` rebuilds this package; its defaults are this run's output directory and logs.
 Packaging another run also needs that run's logs and its own `run-info.json`.

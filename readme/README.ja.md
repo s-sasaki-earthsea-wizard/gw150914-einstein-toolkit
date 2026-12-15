@@ -318,11 +318,12 @@ rpar と生成した `.par`、Formaline のソースアーカイブ、checkpoint
 make zenodo-package        # 比較レポートを作り直してから dist/zenodo/gw150914-n16-v1/ を作る
 make zenodo-package-check  # 別の場所に作り直してバイト単位で比べる
 make zenodo-draft          # Zenodo sandbox にドラフトを作る・更新する。md5 をすべて照合する
-make zenodo-status         # ドラフトの状態と、パッケージとの一致を表示する
+make zenodo-status         # ドラフトの状態、パッケージとの一致、tar.xz の sha256 を表示する
 
 # sandbox での予行のあと
 make zenodo-draft ZENODO_ENV=production
-make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id>   # DOI が発行され、取り消せない
+make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id> ARCHIVE_SHA256=<レビューした sha256>
+                           # DOI が発行され、取り消せない
 ```
 
 - パッケージはバイト単位で再現できる。`make zenodo-package` は、未コミットの変更がある
@@ -332,9 +333,16 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id>   # DOI が発
   group や other が読めるパーミッションだと拒否する。スクリプトはトークンを表示しない
 - ドラフトの id は `dist/zenodo/state/` に残すので、`make zenodo-draft` をもう一度実行しても
   新しいドラフトは作らず、同じドラフトを更新する
-- どのコマンドも、アップロードの前に手元の `SHA256SUMS` が 2 ファイルと一致することと、
-  state ファイルが `ZENODO_ENV` のものであることを確かめる。`zenodo-status` と
-  `zenodo-publish` はドラフトのメタデータも `metadata.json` / `description.html` と比べる
+- どのコマンドも、通信の前に次を確かめる: 手元の `SHA256SUMS` が 2 ファイルと一致する、
+  アーカイブの中の README が外の README と同じ、`metadata.json` / `description.html` が
+  パッケージを作った commit のものと同じ、state ファイルが `ZENODO_ENV` のもの
+- `zenodo-draft` / `zenodo-status` / `zenodo-publish` はドラフトのファイルとメタデータを
+  パッケージと比べる。サーバー側にだけあるメタデータのキー (Web の画面で足した contributors など)
+  も食い違いとして扱う
+- `zenodo-publish` はレビューしたアーカイブの sha256 も要求し、未コミットの変更ありで作った
+  パッケージは拒否する
+- `make zenodo-reports` は一時ディレクトリに作り、レポートがすべてそろったときだけ
+  `n28-comparison/` と `ligo-comparison/` を差し替える
 - アーカイブは、同じ Python と xz ライブラリで作り直せばバイト単位で一致する
 - メタデータは本リポジトリのタグ `dataset-n16-v1.0.0` にリンクする
 

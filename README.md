@@ -337,11 +337,12 @@ archives, checkpoints and 2D slices.
 make zenodo-package        # rebuild the comparison reports, then dist/zenodo/gw150914-n16-v1/
 make zenodo-package-check  # rebuild elsewhere and compare byte for byte
 make zenodo-draft          # create or update a draft on the Zenodo sandbox; checks every md5
-make zenodo-status         # show the draft and whether its files match the package
+make zenodo-status         # show the draft, whether it matches the package, and the tar.xz sha256
 
 # after the sandbox rehearsal
 make zenodo-draft ZENODO_ENV=production
-make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id>   # issues the DOI; cannot be undone
+make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id> ARCHIVE_SHA256=<reviewed sha256>
+                           # issues the DOI; cannot be undone
 ```
 
 - The package is byte-reproducible. `make zenodo-package` refuses a
@@ -352,10 +353,17 @@ make zenodo-publish ZENODO_ENV=production CONFIRM=<deposition id>   # issues the
   The script never prints them.
 - The draft's id is kept in `dist/zenodo/state/`, so running
   `make zenodo-draft` again updates the same draft instead of creating a new one.
-- Before uploading, every command checks the local `SHA256SUMS` against the
-  two files, and that the state file belongs to `ZENODO_ENV`.
-  `zenodo-status` and `zenodo-publish` also compare the draft's metadata with
-  `metadata.json` and `description.html`.
+- Before any request, every command checks the local `SHA256SUMS` against the
+  two files, that the README inside the archive is the one next to it,
+  that `metadata.json` and `description.html` are the versions at the commit
+  the package was built from, and that the state file belongs to `ZENODO_ENV`.
+- `zenodo-draft`, `zenodo-status` and `zenodo-publish` compare the draft's
+  files and metadata with the package. Metadata keys set only on the server
+  (for example contributors added in the web form) count as a mismatch.
+- `zenodo-publish` also needs the sha256 of the reviewed archive, and refuses
+  a package built with uncommitted changes.
+- `make zenodo-reports` builds into a temporary directory and replaces only
+  `n28-comparison/` and `ligo-comparison/` once every report file is there.
 - The archive is byte-identical when rebuilt with the same Python and xz library.
 - The metadata links to the tag `dataset-n16-v1.0.0` of this repository.
 
